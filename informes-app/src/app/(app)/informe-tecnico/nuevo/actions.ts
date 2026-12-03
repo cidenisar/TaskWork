@@ -10,6 +10,7 @@ import { resolverUbicacionId, tagGpsSiFalta, type PayloadGps } from "@/lib/ubica
 import { crearEntregaDepositoLote, type MaterialLoteDeposito } from "@/lib/deposito/crear-lote";
 import { CATEGORIA_EQUIPO_LABEL } from "@/components/equipos/types";
 import { ejecutarBaja } from "@/lib/equipamiento/dar-de-baja";
+import { datosBateriaAColumnas, DATOS_BATERIA_VACIOS, type DatosBateria } from "@/lib/baterias/types";
 import { registrarUsoLineaLote } from "@/lib/materiales/registrar-uso-lote";
 import { buscarEquipoDuplicado } from "@/lib/equipos/duplicados";
 import { sincronizarTareasDelInforme } from "@/lib/tareas/sincronizar";
@@ -62,6 +63,8 @@ interface PayloadMaterial {
   tipoMontaje: TipoMontajeCamara | null;
   alturaMontajeM: number | null;
   comentario: string;
+  /** Baterías / potencia (banco, UPS, rectificador); solo se guarda en equipos sueltos. */
+  bateria?: DatosBateria;
   /** Si está elegido, el alta va a `rack_equipamientos` (en ese rack) en vez de a `equipos`. */
   rackId: string | null;
   /** Si viene de un lote de materiales (Materiales → Lotes): la línea del lote que se usa; al guardar se descuenta de su saldo. */
@@ -410,6 +413,7 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
               consumo_max_w: m.consumoMaxW,
               tipo_montaje: m.tipoMontaje,
               altura_montaje_m: m.alturaMontajeM,
+              ...datosBateriaAColumnas(m.categoriaEquipo, m.bateria ?? DATOS_BATERIA_VACIOS),
               informe_instalacion_id: informeId,
               fecha_alta: payload.fecha,
               created_by: profile.id,

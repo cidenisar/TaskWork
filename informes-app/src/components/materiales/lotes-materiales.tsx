@@ -125,7 +125,7 @@ export function LotesMateriales({ ubicaciones }: { ubicaciones: Ubicacion[] }) {
                       {l.numeroGeneracion} · {l.nombre}
                     </div>
                     <div className="hist-meta">
-                      {l.ubicacionLabel ?? "Sin sitio todavía"} · {fmtFecha(l.fecha)} · {l.creadoPorNombre}
+                      {l.ubicacionLabel ? `Último uso: ${l.ubicacionLabel}` : "Todavía sin usar"} · {fmtFecha(l.fecha)} · {l.creadoPorNombre}
                       {l.remitoNumero ? ` · remito ${l.remitoNumero}` : ""}
                     </div>
                   </div>
@@ -252,7 +252,7 @@ function PanelDevolver({
 }) {
   const conSaldo = lote.lineas.filter((x) => x.saldo > 0);
   const [cantidades, setCantidades] = useState<Record<string, number>>({});
-  const [ubicacionId, setUbicacionId] = useState("");
+  const [ubicacionId, setUbicacionId] = useState(lote.ubicacionId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -261,7 +261,7 @@ function PanelDevolver({
     setBusy(true);
     const res = await devolverDeLoteAction({
       loteId: lote.id,
-      ubicacionId: lote.ubicacionId ?? (ubicacionId || null),
+      ubicacionId: ubicacionId || null,
       items: conSaldo.map((x) => ({ lineaId: x.id, cantidad: cantidades[x.id] ?? 0 })),
     });
     setBusy(false);
@@ -275,19 +275,17 @@ function PanelDevolver({
   return (
     <div className="card" style={{ margin: 0 }}>
       <div className="section-label">¿Cuánto devolvés?</div>
-      {!lote.ubicacionId && (
-        <div className="field" style={{ maxWidth: 420 }}>
-          <label>Sitio desde el que devolvés *</label>
-          <select value={ubicacionId} onChange={(e) => setUbicacionId(e.target.value)} disabled={busy}>
-            <option value="">Elegí un sitio…</option>
-            {ubicaciones.map((u) => (
-              <option key={u.id} value={u.id}>
-                {labelUbicacion(u)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      <div className="field" style={{ maxWidth: 420 }}>
+        <label>Sitio desde el que devolvés *</label>
+        <select value={ubicacionId} onChange={(e) => setUbicacionId(e.target.value)} disabled={busy}>
+          <option value="">Elegí un sitio…</option>
+          {ubicaciones.map((u) => (
+            <option key={u.id} value={u.id}>
+              {labelUbicacion(u)}
+            </option>
+          ))}
+        </select>
+      </div>
       {conSaldo.map((x) => (
         <div key={x.id} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
           <span style={{ flex: 1, minWidth: 0 }}>{x.descripcion}</span>
@@ -400,9 +398,9 @@ function EditorLote({
           </div>
         </div>
         <div className="field" style={{ maxWidth: 480 }}>
-          <label>Sitio</label>
+          <label>Último sitio donde se usó</label>
           <select value={ubicacionId} onChange={(e) => setUbicacionId(e.target.value)} disabled={busy}>
-            <option value="">Sin sitio todavía</option>
+            <option value="">Todavía sin usar</option>
             {ubicaciones.map((u) => (
               <option key={u.id} value={u.id}>
                 {labelUbicacion(u)}

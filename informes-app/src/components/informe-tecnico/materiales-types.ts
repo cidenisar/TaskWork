@@ -1,4 +1,5 @@
 import type { EquipoCategoria, TipoEquipoBaja, TipoMontajeCamara } from "@/lib/database.types";
+import { DATOS_BATERIA_VACIOS, type DatosBateria } from "@/lib/baterias/types";
 
 /** Fotos de materiales/equipos que se mandan juntas a la IA en una sola lectura (mismo criterio que Equipos Individuales). */
 export const MATERIAL_FOTO_IA_MAX = 10;
@@ -28,6 +29,8 @@ export interface MaterialInformeItem {
   tipoMontaje: TipoMontajeCamara | null;
   alturaMontajeM: number | null;
   comentario: string;
+  /** Baterías / potencia (banco, UPS, rectificador) — ver lib/baterias. Viene del lote o de la lectura con IA. */
+  bateria: DatosBateria;
   revisar: boolean;
   /** Si está elegido, el alta va a `rack_equipamientos` (en ese rack) en vez de a `equipos` — ver CATEGORIAS_POSIBLES_EN_RACK. */
   rackId: string | null;
@@ -65,6 +68,7 @@ export const MATERIAL_INFORME_BASE: Omit<MaterialInformeItem, "descripcion" | "r
   tipoMontaje: null,
   alturaMontajeM: null,
   comentario: "",
+  bateria: DATOS_BATERIA_VACIOS,
   rackId: null,
   loteLineaId: null,
   loteNumero: null,

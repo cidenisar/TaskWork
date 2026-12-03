@@ -3,14 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { crearLoteAction, proximoNumeroLoteAction, type LineaLoteAlta } from "@/app/panel/materiales/lotes-actions";
-import { UbicacionFields, type GpsCapturado } from "@/components/ubicaciones/ubicacion-fields";
-import type { Ubicacion } from "@/components/ubicaciones/types";
 import { CATEGORIA_EQUIPO_OPCIONES, CATEGORIA_EQUIPO_LABEL, EQUIPO_FOTO_IA_MAX } from "@/components/equipos/types";
 import { TIPO_MONTAJE_OPCIONES, TIPO_MONTAJE_LABEL, calcularRecursoAltura, type ConfigRecursoAltura } from "@/lib/equipos/recurso-altura";
 import type { EquipoCategoria } from "@/lib/database.types";
 import { Icon } from "@/components/icon";
 import { reportarErrorCliente } from "@/lib/client-error-report";
-import { BateriaCampos, fuenteUnicaDeClase, useFuentesBateria } from "@/components/baterias/bateria-campos";
+import { BateriaCampos } from "@/components/baterias/bateria-campos";
 import { DATOS_BATERIA_VACIOS, type DatosBateria } from "@/lib/baterias/types";
 import { REMITO_FOTO_MAX } from "@/components/informe-tecnico/materiales-types";
 import type { LineaRemito } from "@/lib/materiales/remito";
@@ -42,23 +40,8 @@ const MATERIAL_BASE: MaterialAltaItem = {
   posibleObsolescencia: null,
 };
 
-export function AltaMaterialForm({
-  ubicaciones,
-  provincias,
-  recursoAlturaConfig,
-}: {
-  ubicaciones: Ubicacion[];
-  provincias: string[];
-  recursoAlturaConfig: ConfigRecursoAltura[];
-}) {
+export function AltaMaterialForm({ recursoAlturaConfig }: { recursoAlturaConfig: ConfigRecursoAltura[] }) {
   const router = useRouter();
-  const [provinciaFiltro, setProvinciaFiltro] = useState("");
-  const [ubicacionId, setUbicacionId] = useState("");
-  const [localidadNueva, setLocalidadNueva] = useState("");
-  const [sitioNueva, setSitioNueva] = useState("");
-  const [plantaNueva, setPlantaNueva] = useState("");
-  const [oficinaNueva, setOficinaNueva] = useState("");
-  const [gps, setGps] = useState<GpsCapturado | null>(null);
   const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
   const [nombreLote, setNombreLote] = useState("");
   /** El número lo asigna la app (correlativo): acá solo se muestra cuál sería. El real queda al guardar. */
@@ -77,7 +60,6 @@ export function AltaMaterialForm({
   /** Fotos del remito ya leídas: se guardan con el lote como comprobante (máx. 3). */
   const [remitoGuardadas, setRemitoGuardadas] = useState<File[]>([]);
   const [materiales, setMateriales] = useState<MaterialAltaItem[]>([{ ...MATERIAL_BASE }]);
-  const fuentesBateria = useFuentesBateria(ubicacionId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
@@ -219,7 +201,7 @@ export function AltaMaterialForm({
           consumoMaxW: d.consumoMaxW,
           revisar: d.identificado !== true,
           posibleObsolescencia: d.posibleObsolescencia,
-          bateria: vincularBancoDetectado(d.bateria),
+          bateria: d.bateria,
         })),
       ]);
       const sinEtiqueta = detectados.filter((d) => d.identificado !== true).length;
@@ -235,13 +217,6 @@ export function AltaMaterialForm({
     } finally {
       setIaBusy(false);
     }
-  }
-
-  /** Un banco recién detectado se vincula solo si en el sitio hay UN solo rectificador/UPS del tipo al que parece servir. */
-  function vincularBancoDetectado(b: DatosBateria): DatosBateria {
-    if (b.alimentadoPorId) return b;
-    const candidata = fuenteUnicaDeClase(fuentesBateria, b.bateriaDestino);
-    return candidata ? { ...b, alimentadoPorTipo: candidata.tipo, alimentadoPorId: candidata.id } : b;
   }
 
   function actualizar(i: number, patch: Partial<MaterialAltaItem>) {
@@ -279,13 +254,10 @@ export function AltaMaterialForm({
           nombre: nombreLote,
           fecha,
           remitoNumero: remitoNumero.trim() || null,
-          // El sitio es opcional: si falta, el lote lo toma del primer informe que lo use (o al devolverlo).
-          ubicacionId: !ubicacionId || ubicacionId === "__new" ? null : ubicacionId,
-          ubicacionNueva:
-            ubicacionId === "__new"
-              ? { provincia: provinciaFiltro, localidad: localidadNueva, sitio: sitioNueva, planta: plantaNueva, oficina: oficinaNueva }
-              : null,
-          gps: ubicacionId ? gps : null,
+          // El alta no lleva ubicación: el sitio se toma recién cuando un informe usa el material.
+          ubicacionId: null,
+          ubicacionNueva: null,
+          gps: null,
           lineas: materiales
             .filter((m) => m.descripcion.trim())
             .map((m) => ({
@@ -324,11 +296,6 @@ export function AltaMaterialForm({
       setRemitoGuardadas([]);
       setRemitoNote(null);
       setIaNote(null);
-      setUbicacionId("");
-      setSitioNueva("");
-      setPlantaNueva("");
-      setOficinaNueva("");
-      setLocalidadNueva("");
       router.refresh();
     } catch (err) {
       setError("No se pudo dar de alta el lote — probá de nuevo.");
@@ -342,7 +309,7 @@ export function AltaMaterialForm({
     <div className="card">
       <div className="section-label">Dar de alta un lote de materiales</div>
       <p className="empty-note" style={{ marginBottom: 12 }}>
-        Lo que sacás de depósito con un remito queda como UN lote con número y nombre. Cargalo con la foto del remito (cada línea
+        Lo que sacás de depósito con un remito queda como UN lote con número y nombre, sin ubicación: el material toma el sitio recién cuando lo usás en un informe. Cargalo con la foto del remito (cada línea
         con su cantidad) o con fotos del material. Después, en el Informe Técnico, agregás el lote entero de una; lo que no uses
         queda en el lote para otro informe o para devolver a depósito.
       </p>
@@ -372,29 +339,6 @@ export function AltaMaterialForm({
         El N° de lote lo asigna la app, correlativo y sin repetirse: se confirma al guardar. El N° de remito es el que trae el papel del
         depósito (la IA lo lee de la foto); si no tiene, dejalo vacío.
       </p>
-
-      <p className="hint" style={{ margin: "0 0 8px" }}>
-        El sitio es opcional ahora: si todavía no sabés dónde se instala, dejalo sin elegir y el lote toma el del primer informe que lo use.
-      </p>
-
-      <UbicacionFields
-        ubicaciones={ubicaciones}
-        provincias={provincias}
-        provinciaFiltro={provinciaFiltro}
-        onProvinciaFiltroChange={setProvinciaFiltro}
-        ubicacionId={ubicacionId}
-        onUbicacionIdChange={setUbicacionId}
-        localidadNueva={localidadNueva}
-        onLocalidadNuevaChange={setLocalidadNueva}
-        sitioNueva={sitioNueva}
-        onSitioNuevaChange={setSitioNueva}
-        plantaNueva={plantaNueva}
-        onPlantaNuevaChange={setPlantaNueva}
-        oficinaNueva={oficinaNueva}
-        onOficinaNuevaChange={setOficinaNueva}
-        onGpsCapturado={setGps}
-        disabled={busy}
-      />
 
       <div className="field" style={{ maxWidth: 200, marginTop: 12 }}>
         <label>Fecha</label>
@@ -607,7 +551,7 @@ export function AltaMaterialForm({
               marcaModelo={m.marcaModelo}
               datos={m.bateria}
               onChange={(patch) => actualizar(i, { bateria: { ...m.bateria, ...patch } })}
-              fuentes={fuentesBateria}
+              fuentes={[]}
               disabled={busy}
             />
 

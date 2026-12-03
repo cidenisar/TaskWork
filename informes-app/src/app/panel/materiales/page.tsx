@@ -9,9 +9,8 @@ export default async function PanelMaterialesPage() {
   await requireProfile();
   const supabase = await createClient();
 
-  const [ubicaciones, provinciasRes, recursoAlturaRes, recursoAlturaBandasRes] = await Promise.all([
+  const [ubicaciones, recursoAlturaRes, recursoAlturaBandasRes] = await Promise.all([
     fetchTodasLasUbicaciones(supabase),
-    supabase.from("catalogo_provincias").select("nombre").order("nombre"),
     supabase.from("catalogo_recurso_altura").select("tipo_montaje, recurso_fijo"),
     supabase.from("catalogo_recurso_altura_bandas").select("tipo_montaje, altura_hasta_m, recurso"),
   ]);
@@ -29,7 +28,7 @@ export default async function PanelMaterialesPage() {
         </div>
       </div>
       <Suspense>
-        <MaterialesTabs ubicaciones={ubicaciones} provincias={(provinciasRes.data ?? []).map((p) => p.nombre)} recursoAlturaConfig={recursoAlturaConfig} />
+        <MaterialesTabs ubicaciones={ubicaciones} recursoAlturaConfig={recursoAlturaConfig} />
       </Suspense>
     </div>
   );

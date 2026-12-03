@@ -4,7 +4,7 @@ import { cantidadUsable } from "./lotes";
 
 /**
  * Suma `cantidad` a lo USADO de una línea de lote (un informe la instaló). Nunca pasa del saldo: si otro informe
- * usó parte antes, se registra solo lo que quedaba. Si el lote todavía no tenía sitio, queda en el del informe.
+ * usó parte antes, se registra solo lo que quedaba. El lote queda con el sitio del informe (último uso).
  * Devuelve cuánto se registró. Nunca tira: un fallo acá no debe cortar el informe que ya se guardó.
  */
 export async function registrarUsoLineaLote(
@@ -26,7 +26,8 @@ export async function registrarUsoLineaLote(
         .eq("cantidad_usada", linea.cantidad_usada) // si cambió mientras tanto, se relee y se reintenta
         .select("id");
       if (ok && ok.length > 0) {
-        if (ubicacionId) await service.from("lotes_materiales").update({ ubicacion_id: ubicacionId }).eq("id", linea.lote_id).is("ubicacion_id", null);
+        // El sitio del lote es "dónde se usó por última vez": informa en la lista y sugiere el sitio al devolver.
+        if (ubicacionId) await service.from("lotes_materiales").update({ ubicacion_id: ubicacionId }).eq("id", linea.lote_id);
         return usar;
       }
     }

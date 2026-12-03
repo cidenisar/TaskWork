@@ -322,29 +322,15 @@ export interface LoteParaInforme {
 }
 
 /**
- * Lotes con saldo que se pueden usar en un informe. Por defecto, los del MISMO SITIO (cada sala, planta u oficina es su
- * propia ubicación, pero un lote cargado para "Laboratorio" también sirve para un informe de la "Sala de Energía" del
- * mismo sitio) y los que todavía no tienen sitio; con `incluirOtrosSitios`, los de cualquier sitio. Solo trae las
- * líneas con saldo. Cualquier técnico puede usarlos.
+ * Lotes con saldo que se pueden usar en un informe. El lote no tiene sitio al darse de alta: se ofrecen todos los que
+ * todavía tienen saldo (el material toma la ubicación del informe donde se use). Solo trae las líneas con saldo.
+ * Cualquier técnico puede usarlos.
  */
-export async function buscarLotesParaInformeAction(ubicacionId: string, incluirOtrosSitios = false): Promise<LoteParaInforme[]> {
+export async function buscarLotesParaInformeAction(): Promise<LoteParaInforme[]> {
   const profile = await requireProfile();
   const service = servicio();
   if (!service) return [];
-
-  let consulta = service.from("lotes_materiales").select("*").order("created_at", { ascending: false }).limit(100);
-  if (!incluirOtrosSitios) {
-    // El id se arma dentro de un filtro de texto de PostgREST: solo se acepta un UUID.
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ubicacionId)) return [];
-    const { data: ubic } = await service.from("ubicaciones").select("provincia, sitio").eq("id", ubicacionId).maybeSingle();
-    let ids = [ubicacionId];
-    if (ubic) {
-      const { data: hermanas } = await service.from("ubicaciones").select("id").eq("provincia", ubic.provincia).eq("sitio", ubic.sitio);
-      ids = [...new Set([ubicacionId, ...(hermanas ?? []).map((u) => u.id)])];
-    }
-    consulta = consulta.or(`ubicacion_id.in.(${ids.join(",")}),ubicacion_id.is.null`);
-  }
-  const { data } = await consulta;
+  const { data } = await service.from("lotes_materiales").select("*").order("created_at", { ascending: false }).limit(150);
   const lotes = await armarLotes(service, data ?? [], profile.id, profile.rol);
   return lotes
     .filter((l) => l.estado === "abierto")
@@ -495,7 +481,7 @@ export async function eliminarLoteAction(loteId: string): Promise<AccionLoteResu
 
 export interface DevolverLotePayload {
   loteId: string;
-  /** Solo hace falta si el lote todavía no tiene sitio: la entrega a depósito se registra en un sitio. */
+  /** Sitio desde el que se devuelve (la entrega a depósito se registra en un sitio); si falta, el del último uso del lote. */
   ubicacionId: string | null;
   items: PedidoDevolucion[];
 }
@@ -527,7 +513,7 @@ export async function devolverDeLoteAction(payload: DevolverLotePayload): Promis
   const validacion = validarDevolucion(lineas, payload.items);
   if (!validacion.ok) return { success: false, error: validacion.error };
 
-  const ubicacionId = lote.ubicacion_id ?? payload.ubicacionId;
+  const ubicacionId = payload.ubicacionId || lote.ubicacion_id;
   if (!ubicacionId) return { success: false, error: "Elegí el sitio desde el que se devuelve el material." };
   const { data: ubicacion } = await service.from("ubicaciones").select("region, provincia, localidad, sitio, planta, oficina").eq("id", ubicacionId).maybeSingle();
   if (!ubicacion) return { success: false, error: "No se encontró el sitio elegido." };

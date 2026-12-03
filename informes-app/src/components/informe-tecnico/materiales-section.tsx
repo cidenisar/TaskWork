@@ -19,6 +19,8 @@ import {
   type RackDeUbicacion,
   type EquipoParaReemplazo,
 } from "@/app/(app)/informe-tecnico/nuevo/materiales-picker-actions";
+import { BateriaCampos, useFuentesBateria } from "@/components/baterias/bateria-campos";
+import { DATOS_BATERIA_VACIOS, type DatosBateria } from "@/lib/baterias/types";
 import { buscarLotesParaInformeAction, type LoteParaInforme, type LineaParaInforme } from "@/app/panel/materiales/lotes-actions";
 import type { EquipoCategoria, EstadoChecklist, TipoEquipoBaja } from "@/lib/database.types";
 import { mezclarHallazgos, type HallazgoInspeccionIa } from "@/lib/inspeccion-ia/types";
@@ -132,33 +134,30 @@ function ReemplazaPicker({
  * Botón + panel para traer al informe un LOTE de materiales (lo que se sacó del depósito con un remito, dado de
  * alta en Materiales → Alta): al elegirlo entran todas sus líneas de una vez, con la cantidad igual a su saldo —
  * el técnico solo corrige lo que no usó, y lo no usado queda en el lote para otro informe o para devolver.
- * Se ofrecen los lotes de este sitio y los que todavía no tienen sitio.
+ * Se ofrecen todos los lotes con saldo: el alta no lleva sitio, el material toma la ubicación de este informe.
  */
 function LotesPicker({
-  ubicacionId,
   lineasYaAgregadas,
   onElegir,
   disabled,
 }: {
-  ubicacionId: string;
   lineasYaAgregadas: Set<string>;
   onElegir: (lote: LoteParaInforme, lineas: LineaParaInforme[]) => void;
   disabled: boolean;
 }) {
   const [lotes, setLotes] = useState<LoteParaInforme[] | null>(null);
-  const [otrosSitios, setOtrosSitios] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelado = false;
-    buscarLotesParaInformeAction(ubicacionId, otrosSitios).then((res) => {
+    buscarLotesParaInformeAction().then((res) => {
       if (!cancelado) setLotes(res);
     });
     return () => {
       cancelado = true;
     };
-  }, [ubicacionId, otrosSitios]);
+  }, []);
 
   useEffect(() => {
     function onOutside(e: MouseEvent | TouchEvent) {
@@ -187,7 +186,7 @@ function LotesPicker({
             <div className="hint" style={{ margin: 8 }}>Buscando lotes…</div>
           ) : disponibles.length === 0 ? (
             <div className="hint" style={{ margin: 8 }}>
-              {otrosSitios ? "No hay lotes con saldo en ningún sitio." : "No hay lotes con saldo para este sitio."}
+              No hay lotes con saldo. Se dan de alta en Materiales → Alta.
             </div>
           ) : (
             disponibles.map(({ lote, lineas }) => (
@@ -202,22 +201,10 @@ function LotesPicker({
               >
                 <b>{lote.numeroGeneracion}</b> · {lote.nombre}
                 <span className="hint" style={{ display: "block", margin: 0 }}>
-                  {lineas.length} línea{lineas.length === 1 ? "" : "s"} con saldo · {lote.ubicacionLabel ?? "sin sitio todavía"}
+                  {lineas.length} línea{lineas.length === 1 ? "" : "s"} con saldo{lote.ubicacionLabel ? ` · último uso: ${lote.ubicacionLabel}` : ""}
                 </span>
               </button>
             ))
-          )}
-          {!otrosSitios && (
-            <button
-              type="button"
-              className="autocomplete-item"
-              onClick={() => {
-                setLotes(null);
-                setOtrosSitios(true);
-              }}
-            >
-              Ver lotes de otros sitios
-            </button>
           )}
         </div>
       )}
@@ -266,6 +253,8 @@ export function MaterialesSection({
   recursoAlturaConfig: ConfigRecursoAltura[];
   disabled: boolean;
 }) {
+  // Rectificadores/UPS ya cargados en el sitio del informe: para vincular un banco de baterías a uno de ellos.
+  const fuentesBateria = useFuentesBateria(ubicacionId ?? "");
   const [fotosIa, setFotosIa] = useState<File[]>([]);
   const [iaBusy, setIaBusy] = useState(false);
   const [iaNote, setIaNote] = useState<string | null>(null);
@@ -344,6 +333,7 @@ export function MaterialesSection({
         consumoPromedioW: number | null;
         consumoMaxW: number | null;
         posibleObsolescencia: string | null;
+        bateria?: DatosBateria;
       }[] = data.equipos ?? [];
       if (detectados.length === 0) {
         setIaNote(
@@ -364,6 +354,7 @@ export function MaterialesSection({
           etiquetaYpf: d.etiquetaYpf,
           consumoPromedioW: d.consumoPromedioW,
           consumoMaxW: d.consumoMaxW,
+          bateria: d.bateria ?? DATOS_BATERIA_VACIOS,
           revisar: d.identificado !== true,
           posibleObsolescencia: d.posibleObsolescencia,
         })),
@@ -405,6 +396,7 @@ export function MaterialesSection({
         consumoMaxW: l.consumoMaxW,
         tipoMontaje: l.tipoMontaje,
         alturaMontajeM: l.alturaMontajeM,
+        bateria: l.bateria,
         loteLineaId: l.id,
         loteNumero: lote.numeroGeneracion,
         loteSaldo: l.saldo,
@@ -834,6 +826,15 @@ export function MaterialesSection({
                 </div>
               </div>
 
+              <BateriaCampos
+                categoria={m.categoriaEquipo}
+                marcaModelo={m.marcaModelo}
+                datos={m.bateria}
+                onChange={(patch) => actualizarMaterial(i, { bateria: { ...m.bateria, ...patch } })}
+                fuentes={fuentesBateria}
+                disabled={disabled}
+              />
+
               {m.categoriaEquipo === "camara_cctv" && (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
                   <div className="field" style={{ marginBottom: 0, width: 150 }}>
@@ -915,7 +916,6 @@ export function MaterialesSection({
           </button>
           {ubicacionId && (
             <LotesPicker
-              ubicacionId={ubicacionId}
               lineasYaAgregadas={new Set(materiales.map((m) => m.loteLineaId).filter((id): id is string => id !== null))}
               onElegir={agregarLote}
               disabled={disabled}

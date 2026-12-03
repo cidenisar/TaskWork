@@ -28,11 +28,9 @@ function normalizarTab(v: string | null): Tab | null {
  */
 export function MaterialesTabs({
   ubicaciones,
-  provincias,
   recursoAlturaConfig,
 }: {
   ubicaciones: Ubicacion[];
-  provincias: string[];
   recursoAlturaConfig: ConfigRecursoAltura[];
 }) {
   const tabInicial = useSearchParams().get("tab");
@@ -52,7 +50,7 @@ export function MaterialesTabs({
         </button>
       </div>
       {tab === "buscar" && <BuscarMateriales />}
-      {tab === "alta" && <AltaMaterialForm ubicaciones={ubicaciones} provincias={provincias} recursoAlturaConfig={recursoAlturaConfig} />}
+      {tab === "alta" && <AltaMaterialForm recursoAlturaConfig={recursoAlturaConfig} />}
       {tab === "lotes" && <LotesMateriales ubicaciones={ubicaciones} />}
     </div>
   );

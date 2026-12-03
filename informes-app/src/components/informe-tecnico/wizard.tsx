@@ -140,6 +140,7 @@ export function InformeTecnicoWizard({
             tipoMontaje: m.tipoMontaje,
             alturaMontajeM: m.alturaMontajeM,
             comentario: m.comentario.trim(),
+            bateria: m.bateria,
             rackId: m.rackId,
             loteLineaId: m.loteLineaId,
             reemplazaEquipoId: m.reemplazaEquipoId,
