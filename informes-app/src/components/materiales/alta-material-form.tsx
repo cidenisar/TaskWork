@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { darDeAltaMaterialesAction, type PayloadMaterialAlta } from "@/app/panel/materiales/alta-actions";
+import { crearLoteAction, type LineaLoteAlta } from "@/app/panel/materiales/lotes-actions";
 import { UbicacionFields, type GpsCapturado } from "@/components/ubicaciones/ubicacion-fields";
 import type { Ubicacion } from "@/components/ubicaciones/types";
 import { CATEGORIA_EQUIPO_OPCIONES, CATEGORIA_EQUIPO_LABEL, EQUIPO_FOTO_IA_MAX } from "@/components/equipos/types";
@@ -21,7 +21,7 @@ import { resizeImageToJpeg } from "@/lib/image-resize";
  * que MaterialInformeItem en Informe Técnico) — nunca se mandan al server
  * action, se sacan antes en `guardar()`.
  */
-type MaterialAltaItem = PayloadMaterialAlta & {
+type MaterialAltaItem = LineaLoteAlta & {
   revisar: boolean;
   posibleObsolescencia: string | null;
 };
@@ -60,6 +60,10 @@ export function AltaMaterialForm({
   const [oficinaNueva, setOficinaNueva] = useState("");
   const [gps, setGps] = useState<GpsCapturado | null>(null);
   const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [nombreLote, setNombreLote] = useState("");
+  const [remitoNumero, setRemitoNumero] = useState("");
+  /** Fotos del remito ya leídas: se guardan con el lote como comprobante (máx. 3). */
+  const [remitoGuardadas, setRemitoGuardadas] = useState<File[]>([]);
   const [materiales, setMateriales] = useState<MaterialAltaItem[]>([{ ...MATERIAL_BASE }]);
   const fuentesBateria = useFuentesBateria(ubicacionId);
   const [busy, setBusy] = useState(false);
@@ -112,6 +116,10 @@ export function AltaMaterialForm({
         return;
       }
       const lineas: LineaRemito[] = data.items ?? [];
+      if (data.remitoNumero) {
+        setRemitoNumero(data.remitoNumero);
+        setNombreLote((prev) => prev || `Remito ${data.remitoNumero}`);
+      }
       if (lineas.length === 0) {
         setRemitoNote(data.error || "No se detectó ninguna línea en el remito — probá con otra foto o cargalo a mano.");
         return;
@@ -131,6 +139,8 @@ export function AltaMaterialForm({
         `Se leyeron ${lineas.length} línea${lineas.length === 1 ? "" : "s"}${data.remitoNumero ? ` del remito ${data.remitoNumero}` : " del remito"} con sus cantidades — revisalas antes de guardar.` +
           (sinCantidad > 0 ? ` ⚠ ${sinCantidad} sin cantidad legible: quedó en 1, corregila.` : ""),
       );
+      // Ya leídas: pasan a ser el comprobante del lote y no se vuelven a leer (si no, se duplicarían las líneas).
+      setRemitoGuardadas((prev) => [...prev, ...remitoFotos].slice(0, 3));
       setRemitoFotos([]);
     } catch (err) {
       setRemitoNote("No se pudo leer el remito.");
@@ -234,12 +244,12 @@ export function AltaMaterialForm({
   async function guardar() {
     setError(null);
     setExito(null);
-    if (!fecha) {
-      setError("Falta la fecha.");
+    if (!nombreLote.trim()) {
+      setError("Poné un nombre al lote (por ejemplo “Cámaras Refinería Norte”).");
       return;
     }
-    if (!ubicacionId) {
-      setError("Elegí o creá el sitio destino.");
+    if (!fecha) {
+      setError("Falta la fecha.");
       return;
     }
     if (materiales.every((m) => !m.descripcion.trim())) {
@@ -248,56 +258,101 @@ export function AltaMaterialForm({
     }
 
     setBusy(true);
-    const res = await darDeAltaMaterialesAction({
-      ubicacionId: ubicacionId === "__new" ? null : ubicacionId,
-      ubicacionNueva:
-        ubicacionId === "__new"
-          ? { provincia: provinciaFiltro, localidad: localidadNueva, sitio: sitioNueva, planta: plantaNueva, oficina: oficinaNueva }
-          : null,
-      gps,
-      fecha,
-      materiales: materiales.map((m) => ({
-        categoriaEquipo: m.categoriaEquipo,
-        descripcion: m.descripcion,
-        marcaModelo: m.marcaModelo,
-        numeroSerie: m.numeroSerie,
-        etiquetaYpf: m.etiquetaYpf,
-        cantidad: m.cantidad,
-        consumoPromedioW: m.consumoPromedioW,
-        consumoMaxW: m.consumoMaxW,
-        tipoMontaje: m.tipoMontaje,
-        alturaMontajeM: m.alturaMontajeM,
-        bateria: m.bateria,
-      })),
-    });
-    setBusy(false);
-    if (!res.success) {
-      setError(res.error || "No se pudo dar de alta.");
-      return;
+    try {
+      const fd = new FormData();
+      fd.append(
+        "payload",
+        JSON.stringify({
+          nombre: nombreLote,
+          fecha,
+          remitoNumero: remitoNumero.trim() || null,
+          // El sitio es opcional: si falta, el lote lo toma del primer informe que lo use (o al devolverlo).
+          ubicacionId: !ubicacionId || ubicacionId === "__new" ? null : ubicacionId,
+          ubicacionNueva:
+            ubicacionId === "__new"
+              ? { provincia: provinciaFiltro, localidad: localidadNueva, sitio: sitioNueva, planta: plantaNueva, oficina: oficinaNueva }
+              : null,
+          gps: ubicacionId ? gps : null,
+          lineas: materiales
+            .filter((m) => m.descripcion.trim())
+            .map((m) => ({
+              categoriaEquipo: m.categoriaEquipo,
+              descripcion: m.descripcion,
+              marcaModelo: m.marcaModelo,
+              numeroSerie: m.numeroSerie,
+              etiquetaYpf: m.etiquetaYpf,
+              cantidad: m.cantidad,
+              consumoPromedioW: m.consumoPromedioW,
+              consumoMaxW: m.consumoMaxW,
+              tipoMontaje: m.tipoMontaje,
+              alturaMontajeM: m.alturaMontajeM,
+              bateria: m.bateria,
+            })),
+        }),
+      );
+      // Las fotos del remito van achicadas: son un comprobante, no hace falta la resolución de la cámara.
+      for (const f of remitoGuardadas) {
+        try {
+          fd.append("remitoFoto", await resizeImageToJpeg(f, 1400, 0.75), "remito.jpg");
+        } catch {
+          // una foto que no se pudo achicar no impide dar de alta el lote
+        }
+      }
+      const res = await crearLoteAction(fd);
+      if (!res.success) {
+        setError(res.error || "No se pudo dar de alta el lote.");
+        return;
+      }
+      setExito(`Lote ${res.numeroGeneracion} creado. En el Informe Técnico lo agregás de una con “Agregar un lote de materiales”.`);
+      setMateriales([{ ...MATERIAL_BASE }]);
+      setNombreLote("");
+      setRemitoNumero("");
+      setRemitoGuardadas([]);
+      setRemitoNote(null);
+      setIaNote(null);
+      setUbicacionId("");
+      setSitioNueva("");
+      setPlantaNueva("");
+      setOficinaNueva("");
+      setLocalidadNueva("");
+      router.refresh();
+    } catch (err) {
+      setError("No se pudo dar de alta el lote — probá de nuevo.");
+      reportarErrorCliente(err instanceof Error ? err.message : "Error creando lote de materiales", "crear-lote-materiales");
+    } finally {
+      setBusy(false);
     }
-    const omitidos = res.omitidosPorDuplicado ?? [];
-    setExito(
-      `Se dio de alta ${res.cantidadDadaDeAlta} material${res.cantidadDadaDeAlta === 1 ? "" : "es"}.` +
-        (omitidos.length > 0
-          ? ` No se repitió ${omitidos.length === 1 ? "este, que ya estaba" : "estos, que ya estaban"} dado${omitidos.length === 1 ? "" : "s"} de alta en el sitio (mismo N° de serie o etiqueta YPF): ${omitidos.join(", ")}.`
-          : ""),
-    );
-    setMateriales([{ ...MATERIAL_BASE }]);
-    setUbicacionId("");
-    setSitioNueva("");
-    setPlantaNueva("");
-    setOficinaNueva("");
-    setLocalidadNueva("");
-    router.refresh();
   }
 
   return (
     <div className="card">
-      <div className="section-label">Dar de alta un material</div>
+      <div className="section-label">Dar de alta un lote de materiales</div>
       <p className="empty-note" style={{ marginBottom: 12 }}>
-        Lo que sacás de depósito para instalar — cargalo ahora: con la foto del remito (queda cada línea con su cantidad) o con
-        fotos del material. Después, en el Informe Técnico, elegís de esta lista lo que usaste, sin volver a tipear nada; si usás
-        menos de lo que sacaste, el resto queda pendiente.
+        Lo que sacás de depósito con un remito queda como UN lote con número y nombre. Cargalo con la foto del remito (cada línea
+        con su cantidad) o con fotos del material. Después, en el Informe Técnico, agregás el lote entero de una; lo que no uses
+        queda en el lote para otro informe o para devolver a depósito.
+      </p>
+
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+        <div className="field" style={{ marginBottom: 0, flex: "1 1 260px" }}>
+          <label>Nombre del lote *</label>
+          <input
+            type="text"
+            value={nombreLote}
+            onChange={(e) => setNombreLote(e.target.value)}
+            placeholder="Ej: Cámaras Refinería Norte"
+            maxLength={120}
+            disabled={busy}
+          />
+        </div>
+        <div className="field" style={{ marginBottom: 0, width: 200 }}>
+          <label>N° de remito</label>
+          <input type="text" value={remitoNumero} onChange={(e) => setRemitoNumero(e.target.value)} maxLength={60} disabled={busy} />
+        </div>
+      </div>
+
+      <p className="hint" style={{ margin: "0 0 8px" }}>
+        El sitio es opcional ahora: si todavía no sabés dónde se instala, dejalo sin elegir y el lote toma el del primer informe que lo use.
       </p>
 
       <UbicacionFields
@@ -371,6 +426,18 @@ export function AltaMaterialForm({
             <span className="chip" key={i}>
               Remito {i + 1}
               <button type="button" onClick={() => setRemitoFotos((prev) => prev.filter((_, idx) => idx !== i))} disabled={remitoBusy} aria-label={`Quitar foto ${i + 1} del remito`}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {remitoGuardadas.length > 0 && (
+        <div className="chip-row" style={{ marginTop: 0, marginBottom: 12 }}>
+          {remitoGuardadas.map((f, i) => (
+            <span className="chip" key={`${f.name}-${i}`}>
+              Remito leído {i + 1} · se guarda con el lote
+              <button type="button" onClick={() => setRemitoGuardadas((prev) => prev.filter((_, idx) => idx !== i))} disabled={busy} aria-label={`No guardar la foto ${i + 1} del remito`}>
                 <Icon name="x" size={11} />
               </button>
             </span>
@@ -580,7 +647,7 @@ export function AltaMaterialForm({
         </div>
       )}
       <button type="button" className="btn btn-primary" onClick={guardar} disabled={busy} style={{ marginTop: 12 }}>
-        {busy ? "Guardando..." : "Dar de alta"}
+        {busy ? "Guardando..." : "Dar de alta el lote"}
       </button>
     </div>
   );

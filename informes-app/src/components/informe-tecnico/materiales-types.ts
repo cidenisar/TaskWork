@@ -32,14 +32,13 @@ export interface MaterialInformeItem {
   /** Si está elegido, el alta va a `rack_equipamientos` (en ese rack) en vez de a `equipos` — ver CATEGORIAS_POSIBLES_EN_RACK. */
   rackId: string | null;
   /**
-   * Si está elegido (ver buscarMaterialesPendientesDelSitioAction), este
-   * material YA es un equipo dado de alta antes (depósito → Alta de
-   * Materiales) — al guardar se hace UPDATE de ese equipo (marcarlo
-   * adjunto a este informe), no un INSERT nuevo, para no duplicarlo.
+   * Si viene de un lote de materiales (Materiales → Lotes): la línea del lote que se usa. Al guardar el informe
+   * se descuenta de su saldo; el equipo del sitio se crea recién ahí.
    */
-  equipoExistenteId: string | null;
-  /** Solo si viene de un alta pendiente: cuántas unidades se dieron de alta (si se usan menos, el resto queda pendiente). */
-  cantidadPendiente: number | null;
+  loteLineaId: string | null;
+  /** Solo para mostrar: N° del lote y cuánto saldo tenía la línea cuando se agregó. */
+  loteNumero: string | null;
+  loteSaldo: number | null;
   /** Si está elegido, este material reemplaza al equipo indicado — dispara la baja automática del viejo al guardar. */
   reemplazaEquipoId: string | null;
   reemplazaTipo: TipoEquipoBaja | null;
@@ -67,8 +66,9 @@ export const MATERIAL_INFORME_BASE: Omit<MaterialInformeItem, "descripcion" | "r
   alturaMontajeM: null,
   comentario: "",
   rackId: null,
-  equipoExistenteId: null,
-  cantidadPendiente: null,
+  loteLineaId: null,
+  loteNumero: null,
+  loteSaldo: null,
   reemplazaEquipoId: null,
   reemplazaTipo: null,
   reemplazaTexto: null,

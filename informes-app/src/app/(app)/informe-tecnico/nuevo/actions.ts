@@ -10,6 +10,7 @@ import { resolverUbicacionId, tagGpsSiFalta, type PayloadGps } from "@/lib/ubica
 import { crearEntregaDepositoLote, type MaterialLoteDeposito } from "@/lib/deposito/crear-lote";
 import { CATEGORIA_EQUIPO_LABEL } from "@/components/equipos/types";
 import { ejecutarBaja } from "@/lib/equipamiento/dar-de-baja";
+import { registrarUsoLineaLote } from "@/lib/materiales/registrar-uso-lote";
 import { buscarEquipoDuplicado } from "@/lib/equipos/duplicados";
 import { sincronizarTareasDelInforme } from "@/lib/tareas/sincronizar";
 import { conVinetas, lineasDeTareas } from "@/lib/tareas/puro";
@@ -63,8 +64,8 @@ interface PayloadMaterial {
   comentario: string;
   /** Si está elegido, el alta va a `rack_equipamientos` (en ese rack) en vez de a `equipos`. */
   rackId: string | null;
-  /** Si está elegido, este material YA es un equipo dado de alta antes — se actualiza, no se duplica (ver más abajo). */
-  equipoExistenteId: string | null;
+  /** Si viene de un lote de materiales (Materiales → Lotes): la línea del lote que se usa; al guardar se descuenta de su saldo. */
+  loteLineaId?: string | null;
   reemplazaEquipoId: string | null;
   reemplazaTipo: TipoEquipoBaja | null;
 }
@@ -392,70 +393,6 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
           if (rackErr || !nuevoEquipoRack) continue; // un material que falla no debe tirar abajo todo el informe
           rackEquipamientoId = nuevoEquipoRack.id;
         }
-      } else if (m.equipoExistenteId) {
-        // Material elegido desde "Buscar lo que ya diste de alta" (ver
-        // buscarMaterialesPendientesDelSitioAction) — UPDATE del equipo que
-        // ya existe, nunca un INSERT nuevo: evita duplicarlo. Se re-valida
-        // el gate completo acá (no solo en el picker) porque el payload lo
-        // manda el cliente — created_by/informe_instalacion_id/estado/sitio
-        // tienen que seguir siendo los mismos que cuando se armó la lista.
-        try {
-          if (!serviceParaBajas) serviceParaBajas = createServiceRoleClient();
-        } catch {
-          continue; // sin Service Role no se puede adjuntar — el material queda afuera, no tira abajo el informe
-        }
-        const { data: equipoExistente } = await serviceParaBajas
-          .from("equipos")
-          .select("created_by, informe_instalacion_id, estado, ubicacion_id, cantidad, categoria_equipo, texto, marca_modelo, consumo_promedio_w, consumo_max_w, tipo_montaje, altura_montaje_m, fecha_alta")
-          .eq("id", m.equipoExistenteId)
-          .single();
-        if (
-          !equipoExistente ||
-          equipoExistente.created_by !== profile.id ||
-          equipoExistente.informe_instalacion_id !== null ||
-          equipoExistente.estado !== "activo" ||
-          equipoExistente.ubicacion_id !== ubicacionIdMateriales
-        ) {
-          continue; // ya no es válido (otro informe se lo adjuntó primero, cambió de estado/sitio) — se omite, no se inventa un fallback
-        }
-        const { error: updateErr } = await serviceParaBajas
-          .from("equipos")
-          .update({
-            categoria_equipo: m.categoriaEquipo,
-            texto: m.descripcion.trim(),
-            marca_modelo: marcaModelo,
-            numero_serie: numeroSerie,
-            etiqueta_ypf: etiquetaYpf,
-            cantidad: m.cantidad || 1,
-            consumo_promedio_w: m.consumoPromedioW,
-            consumo_max_w: m.consumoMaxW,
-            tipo_montaje: m.tipoMontaje,
-            altura_montaje_m: m.alturaMontajeM,
-            informe_instalacion_id: informeId,
-          })
-          .eq("id", m.equipoExistenteId);
-        if (updateErr) continue;
-        equipoId = m.equipoExistenteId;
-        // Se usó MENOS de lo que se dio de alta (ej. remito de 10 y se instalaron 6): lo que sobra no se pierde,
-        // queda como un alta pendiente nueva con la diferencia, lista para otro informe o para devolver a depósito.
-        const usadas = m.cantidad || 1;
-        const sobrantes = (equipoExistente.cantidad ?? 1) - usadas;
-        if (sobrantes > 0) {
-          await serviceParaBajas.from("equipos").insert({
-            ubicacion_id: equipoExistente.ubicacion_id,
-            categoria_equipo: equipoExistente.categoria_equipo,
-            texto: equipoExistente.texto,
-            marca_modelo: equipoExistente.marca_modelo,
-            cantidad: sobrantes,
-            consumo_promedio_w: equipoExistente.consumo_promedio_w,
-            consumo_max_w: equipoExistente.consumo_max_w,
-            tipo_montaje: equipoExistente.tipo_montaje,
-            altura_montaje_m: equipoExistente.altura_montaje_m,
-            fecha_alta: equipoExistente.fecha_alta,
-            informe_instalacion_id: null,
-            created_by: profile.id,
-          });
-        }
       } else {
         equipoId = await buscarEquipoDuplicado(supabase, ubicacionIdMateriales, numeroSerie ?? "", etiquetaYpf ?? "");
         if (!equipoId) {
@@ -518,6 +455,16 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
           .from("informe-fotos")
           .upload(path, Buffer.from(await fotoConfirmacionMaterial.arrayBuffer()), { contentType: "image/jpeg", upsert: true });
         if (!fotoErr) fotoConfirmacionUrl = path;
+      }
+
+      // Lo que vino de un lote se descuenta de su saldo (y el lote toma el sitio del informe si todavía no tenía).
+      if (m.loteLineaId) {
+        try {
+          if (!serviceParaBajas) serviceParaBajas = createServiceRoleClient();
+          await registrarUsoLineaLote(serviceParaBajas, m.loteLineaId, m.cantidad || 1, ubicacionIdMateriales);
+        } catch {
+          // sin service role el material igual queda en el informe; el saldo del lote se puede corregir a mano
+        }
       }
 
       await supabase.from("informe_materiales").insert({

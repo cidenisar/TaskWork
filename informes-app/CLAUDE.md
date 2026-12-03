@@ -1,5 +1,8 @@
 @AGENTS.md
 
+## Reglas permanentes de la app
+- **El Superusuario puede editar y borrar todo lo que cargue cualquier módulo** (en lotes de materiales también el Administrador). Al hacer un módulo nuevo, la edición y el borrado del Superusuario van desde el primer día, con auditoría (`logAudit`) y avisando qué no se deshace al borrar. Ver `CRITERIOS_Y_IDEAS.md` §47.
+
 ## Módulo Guardia General
 Documentación completa en `informes-app/docs/guardia-general/` (empezar por `HANDOFF-guardia-general.md`). El prototipo es referencia de comportamiento, no el código final.
 

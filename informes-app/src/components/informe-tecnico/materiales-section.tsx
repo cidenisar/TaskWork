@@ -16,11 +16,10 @@ import {
 import {
   listarRacksDeUbicacionAction,
   buscarEquipoReemplazoAction,
-  buscarMaterialesPendientesDelSitioAction,
   type RackDeUbicacion,
   type EquipoParaReemplazo,
-  type MaterialPendienteDelSitio,
 } from "@/app/(app)/informe-tecnico/nuevo/materiales-picker-actions";
+import { buscarLotesParaInformeAction, type LoteParaInforme, type LineaParaInforme } from "@/app/panel/materiales/lotes-actions";
 import type { EquipoCategoria, EstadoChecklist, TipoEquipoBaja } from "@/lib/database.types";
 import { mezclarHallazgos, type HallazgoInspeccionIa } from "@/lib/inspeccion-ia/types";
 import { HallazgosInspeccionIaSection } from "@/components/inspeccion-ia/hallazgos-section";
@@ -130,32 +129,30 @@ function ReemplazaPicker({
 }
 
 /**
- * Botón + panel para elegir un material que el propio técnico ya dio de
- * alta en este sitio (sacado de depósito antes de llegar a hacer el
- * informe, ver darDeAltaMaterialesAction) y todavía no adjuntó a ningún
- * informe — evita volver a tipear marca/modelo/serie de algo que ya se
- * cargó. Al elegirlo desaparece de la lista (un mismo material no se puede
- * elegir dos veces en el mismo informe).
+ * Botón + panel para traer al informe un LOTE de materiales (lo que se sacó del depósito con un remito, dado de
+ * alta en Materiales → Alta): al elegirlo entran todas sus líneas de una vez, con la cantidad igual a su saldo —
+ * el técnico solo corrige lo que no usó, y lo no usado queda en el lote para otro informe o para devolver.
+ * Se ofrecen los lotes de este sitio y los que todavía no tienen sitio.
  */
-function PendientesPicker({
+function LotesPicker({
   ubicacionId,
-  yaElegidos,
+  lineasYaAgregadas,
   onElegir,
   disabled,
 }: {
   ubicacionId: string;
-  yaElegidos: Set<string>;
-  onElegir: (p: MaterialPendienteDelSitio) => void;
+  lineasYaAgregadas: Set<string>;
+  onElegir: (lote: LoteParaInforme, lineas: LineaParaInforme[]) => void;
   disabled: boolean;
 }) {
-  const [pendientes, setPendientes] = useState<MaterialPendienteDelSitio[]>([]);
+  const [lotes, setLotes] = useState<LoteParaInforme[]>([]);
   const [abierto, setAbierto] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelado = false;
-    buscarMaterialesPendientesDelSitioAction(ubicacionId).then((res) => {
-      if (!cancelado) setPendientes(res);
+    buscarLotesParaInformeAction(ubicacionId).then((res) => {
+      if (!cancelado) setLotes(res);
     });
     return () => {
       cancelado = true;
@@ -174,30 +171,32 @@ function PendientesPicker({
     };
   }, []);
 
-  const disponibles = pendientes.filter((p) => !yaElegidos.has(p.id));
+  const disponibles = lotes
+    .map((l) => ({ lote: l, lineas: l.lineas.filter((x) => !lineasYaAgregadas.has(x.id)) }))
+    .filter((x) => x.lineas.length > 0);
   if (disponibles.length === 0) return null;
 
   return (
     <div ref={wrapRef} style={{ position: "relative", display: "inline-block" }}>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAbierto((v) => !v)} disabled={disabled}>
-        <Icon name="search" size={13} /> Buscar lo que ya diste de alta ({disponibles.length})
+        <Icon name="search" size={13} /> Agregar un lote de materiales ({disponibles.length})
       </button>
       {abierto && (
-        <div className="autocomplete-panel" style={{ minWidth: 280 }}>
-          {disponibles.map((p) => (
+        <div className="autocomplete-panel" style={{ minWidth: 300 }}>
+          {disponibles.map(({ lote, lineas }) => (
             <button
               type="button"
-              key={p.id}
+              key={lote.id}
               className="autocomplete-item"
               onClick={() => {
-                onElegir(p);
+                onElegir(lote, lineas);
                 setAbierto(false);
               }}
             >
-              {p.descripcion}
-              {p.cantidad > 1 ? ` × ${p.cantidad}` : ""}
-              {p.marcaModelo ? ` · ${p.marcaModelo}` : ""}
-              {p.numeroSerie ? ` · N° ${p.numeroSerie}` : ""}
+              <b>{lote.numeroGeneracion}</b> · {lote.nombre}
+              <span className="hint" style={{ display: "block", margin: 0 }}>
+                {lineas.length} línea{lineas.length === 1 ? "" : "s"} con saldo{lote.ubicacionLabel ? "" : " · sin sitio todavía"}
+              </span>
             </button>
           ))}
         </div>
@@ -371,25 +370,26 @@ export function MaterialesSection({
     setMateriales((prev) => [...prev, { ...MATERIAL_INFORME_BASE, descripcion: "", revisar: false }]);
   }
 
-  function agregarMaterialPendiente(p: MaterialPendienteDelSitio) {
+  function agregarLote(lote: LoteParaInforme, lineas: LineaParaInforme[]) {
     setMateriales((prev) => [
       ...prev,
-      {
+      ...lineas.map((l) => ({
         ...MATERIAL_INFORME_BASE,
-        categoriaEquipo: p.categoriaEquipo,
-        descripcion: p.descripcion,
-        marcaModelo: p.marcaModelo,
-        numeroSerie: p.numeroSerie,
-        etiquetaYpf: p.etiquetaYpf,
-        cantidad: p.cantidad,
-        consumoPromedioW: p.consumoPromedioW,
-        consumoMaxW: p.consumoMaxW,
-        tipoMontaje: p.tipoMontaje,
-        alturaMontajeM: p.alturaMontajeM,
-        equipoExistenteId: p.id,
-        cantidadPendiente: p.cantidad,
+        categoriaEquipo: l.categoriaEquipo,
+        descripcion: l.descripcion,
+        marcaModelo: l.marcaModelo,
+        numeroSerie: l.numeroSerie,
+        etiquetaYpf: l.etiquetaYpf,
+        cantidad: l.saldo,
+        consumoPromedioW: l.consumoPromedioW,
+        consumoMaxW: l.consumoMaxW,
+        tipoMontaje: l.tipoMontaje,
+        alturaMontajeM: l.alturaMontajeM,
+        loteLineaId: l.id,
+        loteNumero: lote.numeroGeneracion,
+        loteSaldo: l.saldo,
         revisar: false,
-      },
+      })),
     ]);
   }
 
@@ -755,13 +755,14 @@ export function MaterialesSection({
                   <input
                     type="number"
                     min={1}
+                    max={m.loteSaldo ?? undefined}
                     value={m.cantidad}
-                    onChange={(e) => actualizarMaterial(i, { cantidad: Math.max(1, Number(e.target.value) || 1) })}
+                    onChange={(e) => actualizarMaterial(i, { cantidad: Math.min(m.loteSaldo ?? Infinity, Math.max(1, Number(e.target.value) || 1)) })}
                     disabled={disabled}
                   />
-                  {m.cantidadPendiente !== null && m.cantidadPendiente > 1 && (
+                  {m.loteSaldo !== null && (
                     <span className="hint" style={{ fontSize: 10, margin: "2px 0 0" }}>
-                      {m.cantidad < m.cantidadPendiente ? `Quedan ${m.cantidadPendiente - m.cantidad} pendientes` : `de ${m.cantidadPendiente} dadas de alta`}
+                      {m.cantidad < m.loteSaldo ? `Quedan ${m.loteSaldo - m.cantidad} en ${m.loteNumero}` : `Lote ${m.loteNumero}`}
                     </span>
                   )}
                 </div>
@@ -893,10 +894,10 @@ export function MaterialesSection({
             <Icon name="plus" size={13} /> Agregar material manual
           </button>
           {ubicacionId && (
-            <PendientesPicker
+            <LotesPicker
               ubicacionId={ubicacionId}
-              yaElegidos={new Set(materiales.map((m) => m.equipoExistenteId).filter((id): id is string => id !== null))}
-              onElegir={agregarMaterialPendiente}
+              lineasYaAgregadas={new Set(materiales.map((m) => m.loteLineaId).filter((id): id is string => id !== null))}
+              onElegir={agregarLote}
               disabled={disabled}
             />
           )}

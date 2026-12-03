@@ -4,21 +4,23 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BuscarMateriales } from "./buscar-materiales";
 import { AltaMaterialForm } from "./alta-material-form";
-import { MaterialesPendientes } from "./materiales-pendientes";
+import { LotesMateriales } from "./lotes-materiales";
 import type { Ubicacion } from "@/components/ubicaciones/types";
 import type { ConfigRecursoAltura } from "@/lib/equipos/recurso-altura";
 
-type Tab = "buscar" | "alta" | "devolver";
+type Tab = "buscar" | "alta" | "lotes";
 
-function esTab(v: string | null): v is Tab {
-  return v === "buscar" || v === "alta" || v === "devolver";
+/** `?tab=devolver` era el nombre viejo de la pestaña: ahora es Lotes (la devolución se hace desde cada lote). */
+function normalizarTab(v: string | null): Tab | null {
+  if (v === "devolver") return "lotes";
+  return v === "buscar" || v === "alta" || v === "lotes" ? v : null;
 }
 
 /**
  * Pestañas del módulo Materiales (ver dilema de materiales, CRITERIOS_Y_IDEAS.md
- * §29): "Buscar" rastrea dónde quedó algo; "Alta" es el trámite de un minuto
- * para registrar lo que se saca de depósito ANTES de instalarlo, no después;
- * "Devolver" es la autocorrección de una alta que al final no se instaló.
+ * §29): "Buscar" rastrea dónde quedó algo; "Alta" registra, como UN lote
+ * con número y nombre, lo que se saca de depósito con un remito ANTES de instalarlo;
+ * "Lotes" muestra el saldo de cada uno y desde ahí se devuelve a depósito lo que sobra.
  * `?tab=` permite entrar directo a una pestaña puntual (ver la card
  * "Materiales" del home móvil, que linkea directo a `?tab=alta` — esa es la
  * acción de campo, no la búsqueda). El page.tsx que renderiza esto va
@@ -34,7 +36,7 @@ export function MaterialesTabs({
   recursoAlturaConfig: ConfigRecursoAltura[];
 }) {
   const tabInicial = useSearchParams().get("tab");
-  const [tab, setTab] = useState<Tab>(() => (esTab(tabInicial) ? tabInicial : "buscar"));
+  const [tab, setTab] = useState<Tab>(() => normalizarTab(tabInicial) ?? "buscar");
 
   return (
     <div>
@@ -45,13 +47,13 @@ export function MaterialesTabs({
         <button type="button" className={`btn btn-sm ${tab === "alta" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("alta")}>
           Alta
         </button>
-        <button type="button" className={`btn btn-sm ${tab === "devolver" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("devolver")}>
-          Devolver
+        <button type="button" className={`btn btn-sm ${tab === "lotes" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("lotes")}>
+          Lotes
         </button>
       </div>
       {tab === "buscar" && <BuscarMateriales />}
       {tab === "alta" && <AltaMaterialForm ubicaciones={ubicaciones} provincias={provincias} recursoAlturaConfig={recursoAlturaConfig} />}
-      {tab === "devolver" && <MaterialesPendientes />}
+      {tab === "lotes" && <LotesMateriales ubicaciones={ubicaciones} />}
     </div>
   );
 }

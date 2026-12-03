@@ -141,7 +141,7 @@ export function InformeTecnicoWizard({
             alturaMontajeM: m.alturaMontajeM,
             comentario: m.comentario.trim(),
             rackId: m.rackId,
-            equipoExistenteId: m.equipoExistenteId,
+            loteLineaId: m.loteLineaId,
             reemplazaEquipoId: m.reemplazaEquipoId,
             reemplazaTipo: m.reemplazaTipo,
           })),

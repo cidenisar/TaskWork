@@ -336,6 +336,38 @@ export type GastoTecnicoRow = {
   torre: string | null;
 }
 
+export type LoteMaterialRow = {
+  id: string;
+  numero_generacion: string;
+  nombre: string;
+  ubicacion_id: string | null;
+  fecha: string;
+  remito_numero: string | null;
+  fotos_remito_urls: string[] | null;
+  created_by: string;
+  created_at: string;
+}
+
+export type LoteMaterialLineaRow = {
+  id: string;
+  lote_id: string;
+  orden: number;
+  categoria_equipo: EquipoCategoria;
+  descripcion: string;
+  marca_modelo: string | null;
+  numero_serie: string | null;
+  etiqueta_ypf: string | null;
+  cantidad_sacada: number;
+  cantidad_usada: number;
+  cantidad_devuelta: number;
+  consumo_promedio_w: number | null;
+  consumo_max_w: number | null;
+  tipo_montaje: TipoMontajeCamara | null;
+  altura_montaje_m: number | null;
+  /** DatosBateria (lib/baterias/types) tal como se cargó, o null. */
+  bateria: Record<string, unknown> | null;
+}
+
 export type ConfigEmailEnvioRow = {
   id: string;
   email: string;
@@ -1373,6 +1405,16 @@ export interface Database {
         Partial<GastoTecnicoRow> & Pick<GastoTecnicoRow, "gasto_id" | "tecnico_nombre">,
         Partial<GastoTecnicoRow>
       >;
+      lotes_materiales: Tbl<
+        LoteMaterialRow,
+        Partial<LoteMaterialRow> & Pick<LoteMaterialRow, "numero_generacion" | "nombre" | "fecha" | "created_by">,
+        Partial<LoteMaterialRow>
+      >;
+      lote_material_lineas: Tbl<
+        LoteMaterialLineaRow,
+        Partial<LoteMaterialLineaRow> & Pick<LoteMaterialLineaRow, "lote_id" | "descripcion" | "cantidad_sacada">,
+        Partial<LoteMaterialLineaRow>
+      >;
       config_emails_envio: Tbl<
         ConfigEmailEnvioRow,
         Partial<ConfigEmailEnvioRow> & Pick<ConfigEmailEnvioRow, "email">,
@@ -1658,6 +1700,8 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      /** Próximo N° de lote de materiales (MAT-AAAA-NNNN) — solo service role. */
+      siguiente_numero_lote_materiales: { Args: Record<string, never>; Returns: string };
       /** Única puerta de entrada para registrar una llamada — valida guardia general, numera y crea evento+participación+novedad en una sola transacción (ver la migración). */
       guardia_crear_evento: {
         Args: {

@@ -23,8 +23,8 @@ export default async function PanelMaterialesPage() {
         <div>
           <h1>Materiales</h1>
           <p>
-            Buscá dónde quedó un equipo o un material del remito, o dalo de alta apenas lo sacás de depósito — antes de instalarlo,
-            no después.
+            Buscá dónde quedó un equipo o un material, dá de alta como un lote lo que sacás de depósito con un remito, y mirá el saldo
+            de cada lote para devolver lo que sobra.
           </p>
         </div>
       </div>
