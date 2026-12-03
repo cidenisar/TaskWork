@@ -1041,6 +1041,10 @@ export type InformeMaterialRow = {
   rack_equipamiento_id: string | null;
   /** Foto puntual que confirma la instalación, cargada cuando "Verificar instalación" no lo encontró en las fotos generales. */
   foto_confirmacion_url: string | null;
+  /** N° del lote de materiales (MAT-AAAA-NNNN) del que salió, si vino de uno. */
+  lote_numero: string | null;
+  /** Línea del lote usada (referencia blanda: el lote puede editarse o borrarse después). */
+  lote_linea_id: string | null;
   created_at: string;
 }
 

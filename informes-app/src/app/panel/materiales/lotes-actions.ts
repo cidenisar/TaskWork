@@ -22,7 +22,7 @@ import {
 import type { DatosBateria } from "@/lib/baterias/types";
 import type { EquipoCategoria, LoteMaterialLineaRow, LoteMaterialRow, TipoMontajeCamara } from "@/lib/database.types";
 
-const FOTOS_REMITO_MAX = 3;
+const FOTOS_REMITO_MAX = 8;
 const BUCKET_FOTOS = "informe-fotos";
 
 // ---------------------------------------------------------------------------
@@ -55,7 +55,8 @@ export interface LoteDTO {
   ubicacionLabel: string | null;
   fecha: string;
   remitoNumero: string | null;
-  tieneFotosRemito: boolean;
+  /** Cuántas fotos del remito quedaron guardadas con el lote. */
+  cantidadFotosRemito: number;
   creadoPorId: string;
   creadoPorNombre: string;
   createdAt: string;
@@ -267,7 +268,7 @@ async function armarLotes(service: NonNullable<ReturnType<typeof servicio>>, fil
       ubicacionLabel: f.ubicacion_id ? (labelUbic.get(f.ubicacion_id) ?? null) : null,
       fecha: f.fecha,
       remitoNumero: f.remito_numero,
-      tieneFotosRemito: (f.fotos_remito_urls ?? []).length > 0,
+      cantidadFotosRemito: (f.fotos_remito_urls ?? []).length,
       creadoPorId: f.created_by,
       creadoPorNombre: nombreCreador.get(f.created_by) ?? "—",
       createdAt: f.created_at,

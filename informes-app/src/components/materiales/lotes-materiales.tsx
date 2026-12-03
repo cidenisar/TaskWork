@@ -39,6 +39,7 @@ export function LotesMateriales({ ubicaciones }: { ubicaciones: Ubicacion[] }) {
   const [confirmandoBorrarId, setConfirmandoBorrarId] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [visor, setVisor] = useState<{ titulo: string; urls: string[] } | null>(null);
 
   // `recarga` fuerza volver a pedir la lista después de devolver / editar / eliminar.
   const [recarga, setRecarga] = useState(0);
@@ -76,12 +77,14 @@ export function LotesMateriales({ ubicaciones }: { ubicaciones: Ubicacion[] }) {
   }
 
   async function verRemito(l: LoteDTO) {
+    setBusyId(l.id);
     const urls = await obtenerFotosRemitoLoteAction(l.id);
+    setBusyId(null);
     if (urls.length === 0) {
-      setMensaje({ tipo: "error", texto: "No se pudo abrir la foto del remito." });
+      setMensaje({ tipo: "error", texto: "No se pudieron abrir las fotos del remito." });
       return;
     }
-    urls.forEach((u) => window.open(u, "_blank", "noopener,noreferrer"));
+    setVisor({ titulo: `${l.numeroGeneracion} · ${l.nombre}`, urls });
   }
 
   return (
@@ -180,9 +183,9 @@ export function LotesMateriales({ ubicaciones }: { ubicaciones: Ubicacion[] }) {
                             Devolver a depósito
                           </button>
                         )}
-                        {l.tieneFotosRemito && (
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void verRemito(l)}>
-                            <Icon name="camera" size={13} /> Ver remito
+                        {l.cantidadFotosRemito > 0 && (
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void verRemito(l)} disabled={busyId === l.id}>
+                            <Icon name="camera" size={13} /> {busyId === l.id ? "Abriendo..." : `Ver remito (${l.cantidadFotosRemito} foto${l.cantidadFotosRemito === 1 ? "" : "s"})`}
                           </button>
                         )}
                         {l.puedeEditar && (
@@ -220,6 +223,8 @@ export function LotesMateriales({ ubicaciones }: { ubicaciones: Ubicacion[] }) {
         </div>
       )}
 
+      {visor && <VisorRemito titulo={visor.titulo} urls={visor.urls} onCerrar={() => setVisor(null)} />}
+
       {editando && (
         <EditorLote
           lote={editando}
@@ -233,6 +238,40 @@ export function LotesMateriales({ ubicaciones }: { ubicaciones: Ubicacion[] }) {
           }}
         />
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Todas las fotos del remito del lote, una debajo de la otra, en una sola ventana. */
+function VisorRemito({ titulo, urls, onCerrar }: { titulo: string; urls: string[]; onCerrar: () => void }) {
+  return (
+    <div className="modal-overlay" onClick={onCerrar}>
+      <div className="modal-card" style={{ maxWidth: 900, maxHeight: "92vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", marginBottom: 8 }}>
+          <div className="section-label" style={{ margin: 0 }}>
+            Remito — {titulo} ({urls.length} foto{urls.length === 1 ? "" : "s"})
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onCerrar}>
+            Cerrar
+          </button>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {urls.map((u, i) => (
+            <div key={u}>
+              <div className="hint" style={{ margin: "0 0 4px" }}>
+                Foto {i + 1} de {urls.length} ·{" "}
+                <a href={u} target="_blank" rel="noopener noreferrer">
+                  abrir en otra pestaña
+                </a>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={u} alt={`Foto ${i + 1} del remito`} style={{ width: "100%", height: "auto", borderRadius: 6 }} />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

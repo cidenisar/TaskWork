@@ -57,7 +57,7 @@ export function AltaMaterialForm({ recursoAlturaConfig }: { recursoAlturaConfig:
     };
   }, [recargaNumero]);
   const [remitoNumero, setRemitoNumero] = useState("");
-  /** Fotos del remito ya leídas: se guardan con el lote como comprobante (máx. 3). */
+  /** Fotos del remito ya leídas: se guardan con el lote como comprobante (todas, hasta el máximo de fotos del remito). */
   const [remitoGuardadas, setRemitoGuardadas] = useState<File[]>([]);
   const [materiales, setMateriales] = useState<MaterialAltaItem[]>([{ ...MATERIAL_BASE }]);
   const [busy, setBusy] = useState(false);
@@ -134,7 +134,7 @@ export function AltaMaterialForm({ recursoAlturaConfig }: { recursoAlturaConfig:
           (sinCantidad > 0 ? ` ⚠ ${sinCantidad} sin cantidad legible: quedó en 1, corregila.` : ""),
       );
       // Ya leídas: pasan a ser el comprobante del lote y no se vuelven a leer (si no, se duplicarían las líneas).
-      setRemitoGuardadas((prev) => [...prev, ...remitoFotos].slice(0, 3));
+      setRemitoGuardadas((prev) => [...prev, ...remitoFotos].slice(0, REMITO_FOTO_MAX));
       setRemitoFotos([]);
     } catch (err) {
       setRemitoNote("No se pudo leer el remito.");
@@ -278,7 +278,7 @@ export function AltaMaterialForm({ recursoAlturaConfig }: { recursoAlturaConfig:
       // Las fotos del remito van achicadas: son un comprobante, no hace falta la resolución de la cámara.
       for (const f of remitoGuardadas) {
         try {
-          fd.append("remitoFoto", await resizeImageToJpeg(f, 1400, 0.75), "remito.jpg");
+          fd.append("remitoFoto", await resizeImageToJpeg(f, 1280, 0.7), "remito.jpg");
         } catch {
           // una foto que no se pudo achicar no impide dar de alta el lote
         }

@@ -357,6 +357,7 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
     etiquetaYpf: string | null;
     cantidad: number;
     comentario: string | null;
+    loteNumero: string | null;
   }[] = [];
   if (payload.materiales.length > 0 && ubicacionResuelta.ubicacionId) {
     const ubicacionIdMateriales = ubicacionResuelta.ubicacionId;
@@ -462,10 +463,11 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
       }
 
       // Lo que vino de un lote se descuenta de su saldo (y el lote toma el sitio del informe si todavía no tenía).
+      let loteNumero: string | null = null;
       if (m.loteLineaId) {
         try {
           if (!serviceParaBajas) serviceParaBajas = createServiceRoleClient();
-          await registrarUsoLineaLote(serviceParaBajas, m.loteLineaId, m.cantidad || 1, ubicacionIdMateriales);
+          loteNumero = (await registrarUsoLineaLote(serviceParaBajas, m.loteLineaId, m.cantidad || 1, ubicacionIdMateriales)).loteNumero;
         } catch {
           // sin service role el material igual queda en el informe; el saldo del lote se puede corregir a mano
         }
@@ -485,6 +487,8 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
         equipo_id: equipoId,
         rack_equipamiento_id: rackEquipamientoId,
         foto_confirmacion_url: fotoConfirmacionUrl,
+        lote_numero: loteNumero,
+        lote_linea_id: m.loteLineaId ?? null,
       });
       materialesPdf.push({
         categoriaLabel: CATEGORIA_EQUIPO_LABEL[m.categoriaEquipo],
@@ -494,6 +498,7 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
         etiquetaYpf,
         cantidad: m.cantidad || 1,
         comentario: m.comentario.trim() || null,
+        loteNumero,
       });
     }
   }

@@ -51,6 +51,8 @@ export interface InformePdfMaterial {
   etiquetaYpf: string | null;
   cantidad: number;
   comentario: string | null;
+  /** N° del lote de materiales (MAT-AAAA-NNNN) del que salió, si vino de uno. */
+  loteNumero?: string | null;
 }
 
 export interface InformePdfRemitoItem {
@@ -132,6 +134,8 @@ export function InformeTecnicoPdf(props: InformePdfProps) {
     ? vehiculos.map((v) => (v.marcaModelo ? `${v.patente} (${v.marcaModelo})` : v.patente)).join(", ")
     : "—";
   const seguridad = tecnicos.filter((t) => t.esSeguridad);
+  // Lotes de materiales (MAT-AAAA-NNNN) de los que salió lo instalado, sin repetir y en orden.
+  const lotesUsados = [...new Set(materiales.map((m) => m.loteNumero).filter((n): n is string => !!n))];
 
   return (
     <Document title={`${numeroGeneracion} — ${titulo}`}>
@@ -176,6 +180,11 @@ export function InformeTecnicoPdf(props: InformePdfProps) {
         {materiales.length > 0 && (
           <>
             <Text style={commonStyles.sectionTitle}>Materiales / equipos ({materiales.length})</Text>
+            {lotesUsados.length > 0 && (
+              <Text style={commonStyles.paragraph}>
+                {lotesUsados.length === 1 ? "Lote de materiales" : "Lotes de materiales"}: {lotesUsados.join(", ")}
+              </Text>
+            )}
             <View style={styles.table}>
               <View style={styles.headRow} fixed>
                 <Text style={[styles.th, { width: W_MAT.n }]}>N°</Text>
@@ -194,7 +203,10 @@ export function InformeTecnicoPdf(props: InformePdfProps) {
                   <View style={i === materiales.length - 1 ? styles.rowLast : styles.row} key={i} wrap={false}>
                     <Text style={[styles.td, { width: W_MAT.n }]}>{i + 1}</Text>
                     <Text style={[styles.td, { width: W_MAT.categoria }]}>{m.categoriaLabel}</Text>
-                    <Text style={[styles.td, { width: W_MAT.descripcion }]}>{m.descripcion}</Text>
+                    <Text style={[styles.td, { width: W_MAT.descripcion }]}>
+                      {m.descripcion}
+                      {m.loteNumero ? `\nLote ${m.loteNumero}` : ""}
+                    </Text>
                     <Text style={[styles.td, { width: W_MAT.marca }]}>{m.marcaModelo || "—"}</Text>
                     <Text style={[styles.td, { width: W_MAT.serie }]}>{serieYpf || "—"}</Text>
                     <Text style={[styles.td, { width: W_MAT.cantidad, textAlign: "right" }]}>{m.cantidad}</Text>

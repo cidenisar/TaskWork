@@ -238,7 +238,7 @@ export async function actualizarInformeTecnicoAction(
   // tenía materiales cargados.
   const { data: materialesRows } = await supabase
     .from("informe_materiales")
-    .select("categoria_equipo, descripcion, marca_modelo, numero_serie, etiqueta_ypf, cantidad, comentario")
+    .select("categoria_equipo, descripcion, marca_modelo, numero_serie, etiqueta_ypf, cantidad, comentario, lote_numero")
     .eq("informe_id", informeId);
   const materialesPdf = (materialesRows ?? []).map((m) => ({
     categoriaLabel: CATEGORIA_EQUIPO_LABEL[m.categoria_equipo],
@@ -248,6 +248,7 @@ export async function actualizarInformeTecnicoAction(
     etiquetaYpf: m.etiqueta_ypf,
     cantidad: m.cantidad,
     comentario: m.comentario,
+    loteNumero: m.lote_numero,
   }));
 
   const remitoFotoBuffers: Buffer[] = [];
