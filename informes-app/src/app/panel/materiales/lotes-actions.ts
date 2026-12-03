@@ -220,6 +220,19 @@ export async function crearLoteAction(formData: FormData): Promise<CrearLoteResu
   return { success: true, loteId: lote.id, numeroGeneracion: numero };
 }
 
+/**
+ * Qué número tendría el próximo lote (solo para mostrarlo en el formulario). No lo reserva: el número real se asigna,
+ * correlativo y sin repetirse, recién al guardar.
+ */
+export async function proximoNumeroLoteAction(): Promise<string | null> {
+  await requireProfile();
+  const service = servicio();
+  if (!service) return null;
+  const anio = new Date().getFullYear();
+  const { data } = await service.from("lotes_materiales_contador").select("ultimo").eq("anio", anio).maybeSingle();
+  return `MAT-${anio}-${String((data?.ultimo ?? 0) + 1).padStart(4, "0")}`;
+}
+
 // ---------------------------------------------------------------------------
 // Leer
 // ---------------------------------------------------------------------------

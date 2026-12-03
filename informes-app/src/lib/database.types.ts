@@ -1405,6 +1405,11 @@ export interface Database {
         Partial<GastoTecnicoRow> & Pick<GastoTecnicoRow, "gasto_id" | "tecnico_nombre">,
         Partial<GastoTecnicoRow>
       >;
+      lotes_materiales_contador: Tbl<
+        { anio: number; ultimo: number },
+        Partial<{ anio: number; ultimo: number }> & { anio: number },
+        Partial<{ anio: number; ultimo: number }>
+      >;
       lotes_materiales: Tbl<
         LoteMaterialRow,
         Partial<LoteMaterialRow> & Pick<LoteMaterialRow, "numero_generacion" | "nombre" | "fecha" | "created_by">,

@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { crearLoteAction, type LineaLoteAlta } from "@/app/panel/materiales/lotes-actions";
+import { crearLoteAction, proximoNumeroLoteAction, type LineaLoteAlta } from "@/app/panel/materiales/lotes-actions";
 import { UbicacionFields, type GpsCapturado } from "@/components/ubicaciones/ubicacion-fields";
 import type { Ubicacion } from "@/components/ubicaciones/types";
 import { CATEGORIA_EQUIPO_OPCIONES, CATEGORIA_EQUIPO_LABEL, EQUIPO_FOTO_IA_MAX } from "@/components/equipos/types";
@@ -61,6 +61,18 @@ export function AltaMaterialForm({
   const [gps, setGps] = useState<GpsCapturado | null>(null);
   const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
   const [nombreLote, setNombreLote] = useState("");
+  /** El número lo asigna la app (correlativo): acá solo se muestra cuál sería. El real queda al guardar. */
+  const [proximoNumero, setProximoNumero] = useState<string | null>(null);
+  const [recargaNumero, setRecargaNumero] = useState(0);
+  useEffect(() => {
+    let cancelado = false;
+    proximoNumeroLoteAction().then((n) => {
+      if (!cancelado) setProximoNumero(n);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [recargaNumero]);
   const [remitoNumero, setRemitoNumero] = useState("");
   /** Fotos del remito ya leídas: se guardan con el lote como comprobante (máx. 3). */
   const [remitoGuardadas, setRemitoGuardadas] = useState<File[]>([]);
@@ -303,6 +315,7 @@ export function AltaMaterialForm({
         setError(res.error || "No se pudo dar de alta el lote.");
         return;
       }
+      setRecargaNumero((n) => n + 1);
       setExito(`Lote ${res.numeroGeneracion} creado. En el Informe Técnico lo agregás de una con “Agregar un lote de materiales”.`);
       setMateriales([{ ...MATERIAL_BASE }]);
       setNombreLote("");
@@ -334,6 +347,10 @@ export function AltaMaterialForm({
       </p>
 
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+        <div className="field" style={{ marginBottom: 0, width: 190 }}>
+          <label>N° de lote (automático)</label>
+          <input type="text" value={proximoNumero ?? "…"} readOnly tabIndex={-1} style={{ fontWeight: 600 }} aria-describedby="ayuda-numero-lote" />
+        </div>
         <div className="field" style={{ marginBottom: 0, flex: "1 1 260px" }}>
           <label>Nombre del lote *</label>
           <input
@@ -346,10 +363,14 @@ export function AltaMaterialForm({
           />
         </div>
         <div className="field" style={{ marginBottom: 0, width: 200 }}>
-          <label>N° de remito</label>
-          <input type="text" value={remitoNumero} onChange={(e) => setRemitoNumero(e.target.value)} maxLength={60} disabled={busy} />
+          <label>N° de remito del depósito</label>
+          <input type="text" value={remitoNumero} onChange={(e) => setRemitoNumero(e.target.value)} maxLength={60} disabled={busy} placeholder="Opcional" />
         </div>
       </div>
+      <p id="ayuda-numero-lote" className="hint" style={{ margin: "-4px 0 12px" }}>
+        El N° de lote lo asigna la app, correlativo y sin repetirse: se confirma al guardar. El N° de remito es el que trae el papel del
+        depósito (la IA lo lee de la foto); si no tiene, dejalo vacío.
+      </p>
 
       <p className="hint" style={{ margin: "0 0 8px" }}>
         El sitio es opcional ahora: si todavía no sabés dónde se instala, dejalo sin elegir y el lote toma el del primer informe que lo use.
