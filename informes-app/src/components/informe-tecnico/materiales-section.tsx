@@ -145,19 +145,20 @@ function LotesPicker({
   onElegir: (lote: LoteParaInforme, lineas: LineaParaInforme[]) => void;
   disabled: boolean;
 }) {
-  const [lotes, setLotes] = useState<LoteParaInforme[]>([]);
+  const [lotes, setLotes] = useState<LoteParaInforme[] | null>(null);
+  const [otrosSitios, setOtrosSitios] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelado = false;
-    buscarLotesParaInformeAction(ubicacionId).then((res) => {
+    buscarLotesParaInformeAction(ubicacionId, otrosSitios).then((res) => {
       if (!cancelado) setLotes(res);
     });
     return () => {
       cancelado = true;
     };
-  }, [ubicacionId]);
+  }, [ubicacionId, otrosSitios]);
 
   useEffect(() => {
     function onOutside(e: MouseEvent | TouchEvent) {
@@ -171,34 +172,53 @@ function LotesPicker({
     };
   }, []);
 
-  const disponibles = lotes
+  const disponibles = (lotes ?? [])
     .map((l) => ({ lote: l, lineas: l.lineas.filter((x) => !lineasYaAgregadas.has(x.id)) }))
     .filter((x) => x.lineas.length > 0);
-  if (disponibles.length === 0) return null;
 
   return (
     <div ref={wrapRef} style={{ position: "relative", display: "inline-block" }}>
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAbierto((v) => !v)} disabled={disabled}>
-        <Icon name="search" size={13} /> Agregar un lote de materiales ({disponibles.length})
+        <Icon name="search" size={13} /> Agregar un lote de materiales{lotes === null ? "" : ` (${disponibles.length})`}
       </button>
       {abierto && (
         <div className="autocomplete-panel" style={{ minWidth: 300 }}>
-          {disponibles.map(({ lote, lineas }) => (
+          {lotes === null ? (
+            <div className="hint" style={{ margin: 8 }}>Buscando lotes…</div>
+          ) : disponibles.length === 0 ? (
+            <div className="hint" style={{ margin: 8 }}>
+              {otrosSitios ? "No hay lotes con saldo en ningún sitio." : "No hay lotes con saldo para este sitio."}
+            </div>
+          ) : (
+            disponibles.map(({ lote, lineas }) => (
+              <button
+                type="button"
+                key={lote.id}
+                className="autocomplete-item"
+                onClick={() => {
+                  onElegir(lote, lineas);
+                  setAbierto(false);
+                }}
+              >
+                <b>{lote.numeroGeneracion}</b> · {lote.nombre}
+                <span className="hint" style={{ display: "block", margin: 0 }}>
+                  {lineas.length} línea{lineas.length === 1 ? "" : "s"} con saldo · {lote.ubicacionLabel ?? "sin sitio todavía"}
+                </span>
+              </button>
+            ))
+          )}
+          {!otrosSitios && (
             <button
               type="button"
-              key={lote.id}
               className="autocomplete-item"
               onClick={() => {
-                onElegir(lote, lineas);
-                setAbierto(false);
+                setLotes(null);
+                setOtrosSitios(true);
               }}
             >
-              <b>{lote.numeroGeneracion}</b> · {lote.nombre}
-              <span className="hint" style={{ display: "block", margin: 0 }}>
-                {lineas.length} línea{lineas.length === 1 ? "" : "s"} con saldo{lote.ubicacionLabel ? "" : " · sin sitio todavía"}
-              </span>
+              Ver lotes de otros sitios
             </button>
-          ))}
+          )}
         </div>
       )}
     </div>

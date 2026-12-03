@@ -182,7 +182,8 @@ export function AltaMaterialForm({
     setIaNote(null);
     try {
       const fd = new FormData();
-      fotosIa.forEach((f) => fd.append("fotos", f));
+      // Achicadas antes de subir: las fotos de la cámara pesan varios MB y el servidor rechaza pedidos de más de ~4,5 MB.
+      for (const f of fotosIa) fd.append("fotos", await resizeImageToJpeg(f), "material.jpg");
       const res = await fetch("/api/equipos/leer-foto", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) {

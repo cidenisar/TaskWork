@@ -322,20 +322,29 @@ export interface LoteParaInforme {
 }
 
 /**
- * Lotes con saldo que se pueden usar en un informe de este sitio: los de ese sitio y los que todavía no tienen
- * sitio. Solo trae las líneas con saldo. Cualquier técnico puede usarlos.
+ * Lotes con saldo que se pueden usar en un informe. Por defecto, los del MISMO SITIO (cada sala, planta u oficina es su
+ * propia ubicación, pero un lote cargado para "Laboratorio" también sirve para un informe de la "Sala de Energía" del
+ * mismo sitio) y los que todavía no tienen sitio; con `incluirOtrosSitios`, los de cualquier sitio. Solo trae las
+ * líneas con saldo. Cualquier técnico puede usarlos.
  */
-export async function buscarLotesParaInformeAction(ubicacionId: string): Promise<LoteParaInforme[]> {
+export async function buscarLotesParaInformeAction(ubicacionId: string, incluirOtrosSitios = false): Promise<LoteParaInforme[]> {
   const profile = await requireProfile();
   const service = servicio();
-  // El id se arma dentro de un filtro de texto de PostgREST: solo se acepta un UUID.
-  if (!service || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ubicacionId)) return [];
-  const { data } = await service
-    .from("lotes_materiales")
-    .select("*")
-    .or(`ubicacion_id.eq.${ubicacionId},ubicacion_id.is.null`)
-    .order("created_at", { ascending: false })
-    .limit(100);
+  if (!service) return [];
+
+  let consulta = service.from("lotes_materiales").select("*").order("created_at", { ascending: false }).limit(100);
+  if (!incluirOtrosSitios) {
+    // El id se arma dentro de un filtro de texto de PostgREST: solo se acepta un UUID.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ubicacionId)) return [];
+    const { data: ubic } = await service.from("ubicaciones").select("provincia, sitio").eq("id", ubicacionId).maybeSingle();
+    let ids = [ubicacionId];
+    if (ubic) {
+      const { data: hermanas } = await service.from("ubicaciones").select("id").eq("provincia", ubic.provincia).eq("sitio", ubic.sitio);
+      ids = [...new Set([ubicacionId, ...(hermanas ?? []).map((u) => u.id)])];
+    }
+    consulta = consulta.or(`ubicacion_id.in.(${ids.join(",")}),ubicacion_id.is.null`);
+  }
+  const { data } = await consulta;
   const lotes = await armarLotes(service, data ?? [], profile.id, profile.rol);
   return lotes
     .filter((l) => l.estado === "abierto")
