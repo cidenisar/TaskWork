@@ -195,6 +195,7 @@ function PendientesPicker({
               }}
             >
               {p.descripcion}
+              {p.cantidad > 1 ? ` × ${p.cantidad}` : ""}
               {p.marcaModelo ? ` · ${p.marcaModelo}` : ""}
               {p.numeroSerie ? ` · N° ${p.numeroSerie}` : ""}
             </button>
@@ -386,6 +387,7 @@ export function MaterialesSection({
         tipoMontaje: p.tipoMontaje,
         alturaMontajeM: p.alturaMontajeM,
         equipoExistenteId: p.id,
+        cantidadPendiente: p.cantidad,
         revisar: false,
       },
     ]);
@@ -443,7 +445,7 @@ export function MaterialesSection({
         setRemitoFotos(fallidas);
         return;
       }
-      const detectados: { descripcion: string; cantidad: number }[] = data.items ?? [];
+      const detectados: { descripcion: string; cantidad: number; cantidadLeida?: boolean }[] = data.items ?? [];
       if (detectados.length === 0) {
         setRemitoNote(data.error || "No se detectó ninguna línea en el remito — cargala a mano.");
         setRemitoFotos(fallidas);
@@ -464,8 +466,12 @@ export function MaterialesSection({
           onComentarioHallazgo(h.itemId, h.comentario);
         });
       }
+      const sinCantidad = detectados.filter((d) => d.cantidadLeida === false).length;
       setRemitoNote(
         `Se leyeron ${detectados.length} línea${detectados.length === 1 ? "" : "s"} del remito desde ${exitosas} foto${exitosas === 1 ? "" : "s"} — revisalas antes de guardar.` +
+          (sinCantidad > 0
+            ? ` ⚠ ${sinCantidad} línea${sinCantidad === 1 ? "" : "s"} sin cantidad legible: quedó en 1, corregila a mano.`
+            : "") +
           (hallazgosDetectadosAhora > 0
             ? ` ⚠ Se detectaron ${hallazgosDetectadosAhora} hallazgo${hallazgosDetectadosAhora === 1 ? "" : "s"} de inspección — revisalos más abajo.`
             : "") +
@@ -753,6 +759,11 @@ export function MaterialesSection({
                     onChange={(e) => actualizarMaterial(i, { cantidad: Math.max(1, Number(e.target.value) || 1) })}
                     disabled={disabled}
                   />
+                  {m.cantidadPendiente !== null && m.cantidadPendiente > 1 && (
+                    <span className="hint" style={{ fontSize: 10, margin: "2px 0 0" }}>
+                      {m.cantidad < m.cantidadPendiente ? `Quedan ${m.cantidadPendiente - m.cantidad} pendientes` : `de ${m.cantidadPendiente} dadas de alta`}
+                    </span>
+                  )}
                 </div>
                 <button type="button" className="remove-btn" onClick={() => quitarMaterial(i)} disabled={disabled}>
                   <Icon name="x" size={12} />

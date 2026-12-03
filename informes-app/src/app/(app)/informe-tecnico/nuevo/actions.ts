@@ -406,7 +406,7 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
         }
         const { data: equipoExistente } = await serviceParaBajas
           .from("equipos")
-          .select("created_by, informe_instalacion_id, estado, ubicacion_id")
+          .select("created_by, informe_instalacion_id, estado, ubicacion_id, cantidad, categoria_equipo, texto, marca_modelo, consumo_promedio_w, consumo_max_w, tipo_montaje, altura_montaje_m, fecha_alta")
           .eq("id", m.equipoExistenteId)
           .single();
         if (
@@ -436,6 +436,26 @@ export async function crearInformeTecnicoAction(formData: FormData): Promise<Cre
           .eq("id", m.equipoExistenteId);
         if (updateErr) continue;
         equipoId = m.equipoExistenteId;
+        // Se usó MENOS de lo que se dio de alta (ej. remito de 10 y se instalaron 6): lo que sobra no se pierde,
+        // queda como un alta pendiente nueva con la diferencia, lista para otro informe o para devolver a depósito.
+        const usadas = m.cantidad || 1;
+        const sobrantes = (equipoExistente.cantidad ?? 1) - usadas;
+        if (sobrantes > 0) {
+          await serviceParaBajas.from("equipos").insert({
+            ubicacion_id: equipoExistente.ubicacion_id,
+            categoria_equipo: equipoExistente.categoria_equipo,
+            texto: equipoExistente.texto,
+            marca_modelo: equipoExistente.marca_modelo,
+            cantidad: sobrantes,
+            consumo_promedio_w: equipoExistente.consumo_promedio_w,
+            consumo_max_w: equipoExistente.consumo_max_w,
+            tipo_montaje: equipoExistente.tipo_montaje,
+            altura_montaje_m: equipoExistente.altura_montaje_m,
+            fecha_alta: equipoExistente.fecha_alta,
+            informe_instalacion_id: null,
+            created_by: profile.id,
+          });
+        }
       } else {
         equipoId = await buscarEquipoDuplicado(supabase, ubicacionIdMateriales, numeroSerie ?? "", etiquetaYpf ?? "");
         if (!equipoId) {

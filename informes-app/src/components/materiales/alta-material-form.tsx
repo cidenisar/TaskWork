@@ -12,6 +12,9 @@ import { Icon } from "@/components/icon";
 import { reportarErrorCliente } from "@/lib/client-error-report";
 import { BateriaCampos, fuenteUnicaDeClase, useFuentesBateria } from "@/components/baterias/bateria-campos";
 import { DATOS_BATERIA_VACIOS, type DatosBateria } from "@/lib/baterias/types";
+import { REMITO_FOTO_MAX } from "@/components/informe-tecnico/materiales-types";
+import type { LineaRemito } from "@/lib/materiales/remito";
+import { resizeImageToJpeg } from "@/lib/image-resize";
 
 /**
  * `revisar`/`posibleObsolescencia` son transitorios de UI (igual criterio
@@ -68,6 +71,74 @@ export function AltaMaterialForm({
   const [iaNote, setIaNote] = useState<string | null>(null);
   const fotoCameraInputRef = useRef<HTMLInputElement>(null);
   const fotoGaleriaInputRef = useRef<HTMLInputElement>(null);
+
+  // Remito del depósito (impreso o a mano): se lee entero con las cantidades y cada línea queda como un material a dar de alta.
+  const [remitoFotos, setRemitoFotos] = useState<File[]>([]);
+  const [remitoBusy, setRemitoBusy] = useState(false);
+  const [remitoNote, setRemitoNote] = useState<string | null>(null);
+  const remitoCameraRef = useRef<HTMLInputElement>(null);
+  const remitoGaleriaRef = useRef<HTMLInputElement>(null);
+
+  function agregarFotosRemito(files: File[]) {
+    if (files.length === 0) return;
+    setRemitoNote(null);
+    setRemitoFotos((prev) => [...prev, ...files.slice(0, Math.max(0, REMITO_FOTO_MAX - prev.length))]);
+  }
+
+  async function leerRemito() {
+    if (remitoFotos.length === 0) return;
+    setRemitoBusy(true);
+    setRemitoNote(null);
+    try {
+      const fd = new FormData();
+      let primerError: string | null = null;
+      let enviadas = 0;
+      for (const f of remitoFotos) {
+        try {
+          fd.append("fotos", await resizeImageToJpeg(f), "remito.jpg");
+          enviadas++;
+        } catch (err) {
+          if (!primerError) primerError = err instanceof Error ? err.message : `No se pudo leer "${f.name}".`;
+        }
+      }
+      if (enviadas === 0) {
+        setRemitoNote(primerError || "No se pudo leer ninguna de las fotos.");
+        return;
+      }
+      const res = await fetch("/api/informe-tecnico/leer-remito", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        setRemitoNote(data.error || "No se pudo leer el remito.");
+        return;
+      }
+      const lineas: LineaRemito[] = data.items ?? [];
+      if (lineas.length === 0) {
+        setRemitoNote(data.error || "No se detectó ninguna línea en el remito — probá con otra foto o cargalo a mano.");
+        return;
+      }
+      setMateriales((prev) => [
+        ...prev.filter((m) => m.descripcion.trim() !== ""),
+        ...lineas.map((l) => ({
+          ...MATERIAL_BASE,
+          categoriaEquipo: l.categoriaEquipo,
+          descripcion: l.descripcion,
+          cantidad: l.cantidad,
+          revisar: !l.cantidadLeida,
+        })),
+      ]);
+      const sinCantidad = lineas.filter((l) => !l.cantidadLeida).length;
+      setRemitoNote(
+        `Se leyeron ${lineas.length} línea${lineas.length === 1 ? "" : "s"}${data.remitoNumero ? ` del remito ${data.remitoNumero}` : " del remito"} con sus cantidades — revisalas antes de guardar.` +
+          (sinCantidad > 0 ? ` ⚠ ${sinCantidad} sin cantidad legible: quedó en 1, corregila.` : ""),
+      );
+      setRemitoFotos([]);
+    } catch (err) {
+      setRemitoNote("No se pudo leer el remito.");
+      reportarErrorCliente(err instanceof Error ? err.message : "Error leyendo remito en el alta de material", "leer-remito-alta-material");
+    } finally {
+      setRemitoBusy(false);
+    }
+  }
 
   function agregarFotosIa(files: File[]) {
     if (files.length === 0) return;
@@ -224,8 +295,9 @@ export function AltaMaterialForm({
     <div className="card">
       <div className="section-label">Dar de alta un material</div>
       <p className="empty-note" style={{ marginBottom: 12 }}>
-        Lo que sacás de depósito para instalar — cargalo ahora, con lo que tenés en la mano. Después, en el Informe Técnico, lo
-        buscás y lo adjuntás sin volver a tipear nada.
+        Lo que sacás de depósito para instalar — cargalo ahora: con la foto del remito (queda cada línea con su cantidad) o con
+        fotos del material. Después, en el Informe Técnico, elegís de esta lista lo que usaste, sin volver a tipear nada; si usás
+        menos de lo que sacaste, el resto queda pendiente.
       </p>
 
       <UbicacionFields
@@ -252,8 +324,67 @@ export function AltaMaterialForm({
         <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} disabled={busy} />
       </div>
 
+      <div className="hint" style={{ margin: "12px 0 8px" }}>
+        <Icon name="ai" size={13} /> <b>Con el remito del depósito:</b> sacale foto al remito (impreso o a mano, hasta {REMITO_FOTO_MAX} fotos) y la
+        IA carga cada línea con su cantidad. Después revisás y le agregás serie/etiqueta a lo que la tenga.
+      </div>
+      <input
+        ref={remitoCameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          agregarFotosRemito(files);
+        }}
+      />
+      <input
+        ref={remitoGaleriaRef}
+        type="file"
+        accept="image/*"
+        multiple
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          agregarFotosRemito(files);
+        }}
+      />
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: remitoFotos.length ? 8 : 12 }}>
+        <button type="button" className="ai-btn" onClick={() => remitoCameraRef.current?.click()} disabled={busy || remitoBusy || remitoFotos.length >= REMITO_FOTO_MAX}>
+          <Icon name="camera" size={13} /> Foto del remito ({remitoFotos.length}/{REMITO_FOTO_MAX})
+        </button>
+        <button type="button" className="ai-btn" onClick={() => remitoGaleriaRef.current?.click()} disabled={busy || remitoBusy || remitoFotos.length >= REMITO_FOTO_MAX}>
+          <Icon name="upload" size={13} /> Subir remito
+        </button>
+        {remitoFotos.length > 0 && (
+          <button type="button" className="ai-btn" onClick={() => void leerRemito()} disabled={busy || remitoBusy}>
+            <Icon name="ai" size={13} /> {remitoBusy ? "Leyendo remito..." : `Leer remito (${remitoFotos.length} foto${remitoFotos.length === 1 ? "" : "s"})`}
+          </button>
+        )}
+      </div>
+      {remitoFotos.length > 0 && (
+        <div className="chip-row" style={{ marginTop: 0, marginBottom: 12 }}>
+          {remitoFotos.map((f, i) => (
+            <span className="chip" key={i}>
+              Remito {i + 1}
+              <button type="button" onClick={() => setRemitoFotos((prev) => prev.filter((_, idx) => idx !== i))} disabled={remitoBusy} aria-label={`Quitar foto ${i + 1} del remito`}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {remitoNote && (
+        <div className="ai-note" style={{ marginBottom: 12 }}>
+          <span>{remitoNote}</span>
+        </div>
+      )}
+
       <div className="hint" style={{ margin: "12px 0" }}>
-        <Icon name="ai" size={13} /> Sacale hasta {EQUIPO_FOTO_IA_MAX} fotos al material (podés sacar fotos de varios materiales
+        <Icon name="ai" size={13} /> O sacale hasta {EQUIPO_FOTO_IA_MAX} fotos al material (podés sacar fotos de varios materiales
         distintos de una sola vez) y la IA completa categoría, marca/modelo y N° de serie — revisá y completá la cantidad antes
         de guardar. También podés cargarlo a mano más abajo.
       </div>
@@ -327,7 +458,7 @@ export function AltaMaterialForm({
           <div className="list-item" key={i} style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
             {m.revisar && (
               <div className="hint" style={{ color: "var(--warn)", margin: 0 }}>
-                <Icon name="warning" size={12} /> Sin etiqueta legible en la foto — revisá y corregí lo que no coincida.
+                <Icon name="warning" size={12} /> Revisá esta línea: la foto no tenía etiqueta legible o el remito no traía una cantidad clara.
               </div>
             )}
             {m.posibleObsolescencia && (

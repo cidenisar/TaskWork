@@ -288,7 +288,18 @@ export interface RespuestaIa {
 
 export async function crearMensajeIa(
   supabase: Supabase,
-  ctx: { endpoint: string; modulo: string; userId: string; tipo?: "json" | "texto" },
+  ctx: {
+    endpoint: string;
+    modulo: string;
+    userId: string;
+    tipo?: "json" | "texto";
+    /**
+     * No votar entre todas las IAs: usar Claude y, solo si falla o está apagado, seguir con las demás en orden.
+     * Para lecturas donde un número exacto importa más que el consenso (cantidades de un remito): las IAs
+     * gratuitas suelen devolver 1 o inventar, y dos de ellas coincidiendo le ganarían a la única que leyó bien.
+     */
+    preferirClaude?: boolean;
+  },
   params: ParamsClaude,
 ): Promise<RespuestaIa> {
   const config = await obtenerConfigIa(supabase);
@@ -312,7 +323,7 @@ export async function crearMensajeIa(
       userId: ctx.userId,
     });
 
-  if (config.modo === "combinada" && tipo === "json" && disponibles.length > 1) {
+  if (config.modo === "combinada" && tipo === "json" && disponibles.length > 1 && !ctx.preferirClaude) {
     const res = await Promise.allSettled(disponibles.map((id) => llamar(id, params)));
     res.forEach((r, i) => {
       const id = disponibles[i];
@@ -367,7 +378,7 @@ export async function crearMensajeIa(
     // Se devuelve el JSON ya limpio (sin "<think>", bloques markdown, etc. que agregan algunas gratuitas).
     resultado = exitos[0].json;
     texto = JSON.stringify(resultado);
-    if (config.modo === "combinada" && tipo === "json" && disponibles.length > 1) dudosos.push("*sin-control: respondió una sola IA");
+    if (config.modo === "combinada" && tipo === "json" && disponibles.length > 1 && !ctx.preferirClaude) dudosos.push("*sin-control: respondió una sola IA");
   } else {
     resultado = votar(exitos.map((e) => e.json), "", dudosos);
     texto = JSON.stringify(resultado);

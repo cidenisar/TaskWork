@@ -6,6 +6,10 @@ import { createClient } from "@/lib/supabase/server";
 import { REMITO_FOTO_MAX } from "@/components/informe-tecnico/materiales-types";
 import { instruccionInspeccionIa, INSTRUCCION_RESPUESTA_HALLAZGOS, parseHallazgosDetectados } from "@/lib/inspeccion-ia/prompt";
 import { verificarLimiteIa } from "@/lib/ai/rate-limit";
+import { parsearLineasRemito } from "@/lib/materiales/remito";
+import { CATEGORIA_EQUIPO_OPCIONES, CATEGORIA_EQUIPO_LABEL } from "@/components/equipos/types";
+
+const CATEGORIAS_TEXTO = CATEGORIA_EQUIPO_OPCIONES.map((c) => `"${c}" (${CATEGORIA_EQUIPO_LABEL[c]})`).join(", ");
 
 /**
  * Lee hasta REMITO_FOTO_MAX fotos del remito en papel que entrega el
@@ -19,11 +23,6 @@ import { verificarLimiteIa } from "@/lib/ai/rate-limit";
  * termine usado/instalado queda como sobrante para la devolución
  * automática a depósito.
  */
-
-interface LineaDetectada {
-  descripcion: string;
-  cantidad: number;
-}
 
 /** Mismo criterio que el resto de los endpoints de lectura con IA: deja registro en Configuración → Errores del dispositivo, nunca corta la respuesta. */
 async function logDiagnostico(
@@ -91,7 +90,7 @@ export async function POST(req: NextRequest) {
   const instruccionHallazgos = instruccionInspeccionIa(hallazgosItems);
 
   try {
-    const response = await crearMensajeIa(supabase, { endpoint: "informe-tecnico/leer-remito", modulo: "informe-tecnico", userId: profile.id }, {
+    const response = await crearMensajeIa(supabase, { endpoint: "informe-tecnico/leer-remito", modulo: "informe-tecnico", userId: profile.id, preferirClaude: true }, {
       model: "claude-opus-5-5",
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -106,13 +105,16 @@ export async function POST(req: NextRequest) {
         'Devolvé "items": un array con cada línea de material/producto de la lista, cada uno con:\n' +
         '- "descripcion": el texto de esa línea tal cual se lee (ej. "Cámara domo IP 4MP", "UPS 1500VA"). Transcribí lo que dice, no ' +
         "lo reinterpretes ni resumas de más. Si una línea no se entiende ni parcialmente, no la inventes — omitila.\n" +
-        '- "cantidad": el número de esa línea si está escrito (columna de cantidad/cant./unid.). Si no hay un número para esa línea, ' +
-        "usá 1.\n\n" +
+        '- "cantidad": el NÚMERO que el remito trae para esa línea (columna cantidad / cant. / unid. / "x 10"), tal cual, como número ' +
+        "(no como texto). Leé la columna con cuidado, fila por fila: cada línea tiene su propia cantidad y NO es siempre 1. Si esa línea " +
+        'realmente no trae ningún número legible, devolvé null — NO inventes un 1.\n' +
+        `- "categoriaEquipo": EXACTAMENTE una de estas cadenas, la que mejor describa qué es esa línea: ${CATEGORIAS_TEXTO}. Usá "otro" ` +
+        "si es un material suelto (cable, conector, tornillería, etc.) o no sabés.\n\n" +
         "No inventes líneas que no estén en el remito, y no completes de memoria algo que la foto no deja ver con claridad. Si la " +
         "foto no muestra ningún remito o lista legible, devolvé un array vacío en \"items\"." +
         `${instruccionHallazgos}\n\n` +
         'Respondé ÚNICAMENTE con un JSON válido: {"remitoNumero": string | null, "items": [{"descripcion": string, "cantidad": ' +
-        `number}], "hallazgos": [...]} donde ${INSTRUCCION_RESPUESTA_HALLAZGOS}, sin texto antes ni después, sin bloque de código ` +
+        `number | null, "categoriaEquipo": string}], "hallazgos": [...]} donde ${INSTRUCCION_RESPUESTA_HALLAZGOS}, sin texto antes ni después, sin bloque de código ` +
         "markdown.",
       messages: [
         {
@@ -137,7 +139,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No se pudo leer el remito." }, { status: 502 });
     }
 
-    let parsed: { remitoNumero: string | null; items: LineaDetectada[]; hallazgos?: unknown[] };
+    let parsed: { remitoNumero: string | null; items: unknown; hallazgos?: unknown[] };
     try {
       const match = textBlock.text.match(/\{[\s\S]*\}/);
       parsed = JSON.parse(match ? match[0] : textBlock.text);
@@ -145,7 +147,7 @@ export async function POST(req: NextRequest) {
       await logDiagnostico(supabase, profile.id, "leer-remito: la respuesta no fue JSON parseable", textBlock.text);
       return NextResponse.json({ error: "La IA no pudo leer el remito — probá con otra foto o cargá la lista a mano." }, { status: 502 });
     }
-    const items = Array.isArray(parsed.items) ? parsed.items : [];
+    const items = parsearLineasRemito(parsed.items);
     if (items.length === 0) {
       await logDiagnostico(supabase, profile.id, "leer-remito: la IA no detectó líneas", textBlock.text);
       return NextResponse.json({ error: "No se reconoció ninguna línea en el remito — probá con otra foto o cargá la lista a mano." }, { status: 200 });
@@ -153,12 +155,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       remitoNumero: typeof parsed.remitoNumero === "string" && parsed.remitoNumero.trim() ? parsed.remitoNumero.trim().slice(0, 60) : null,
-      items: items
-        .filter((it) => it && typeof it.descripcion === "string" && it.descripcion.trim())
-        .map((it) => ({
-          descripcion: String(it.descripcion).trim().slice(0, 160),
-          cantidad: Number.isFinite(it.cantidad) && it.cantidad > 0 ? Math.round(it.cantidad) : 1,
-        })),
+      // cantidadLeida=false: el remito no traía un número legible para esa línea (la cantidad vale 1 pero hay que revisarla).
+      items,
       hallazgos: parseHallazgosDetectados(parsed.hallazgos, hallazgosItems),
     });
   } catch (err) {

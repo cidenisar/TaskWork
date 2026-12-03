@@ -38,6 +38,8 @@ export interface MaterialInformeItem {
    * adjunto a este informe), no un INSERT nuevo, para no duplicarlo.
    */
   equipoExistenteId: string | null;
+  /** Solo si viene de un alta pendiente: cuántas unidades se dieron de alta (si se usan menos, el resto queda pendiente). */
+  cantidadPendiente: number | null;
   /** Si está elegido, este material reemplaza al equipo indicado — dispara la baja automática del viejo al guardar. */
   reemplazaEquipoId: string | null;
   reemplazaTipo: TipoEquipoBaja | null;
@@ -66,6 +68,7 @@ export const MATERIAL_INFORME_BASE: Omit<MaterialInformeItem, "descripcion" | "r
   comentario: "",
   rackId: null,
   equipoExistenteId: null,
+  cantidadPendiente: null,
   reemplazaEquipoId: null,
   reemplazaTipo: null,
   reemplazaTexto: null,

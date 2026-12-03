@@ -190,7 +190,7 @@ export async function devolverMaterialPendienteADepositoAction(equipoId: string)
 
   const { data: equipoRaw } = await service
     .from("equipos")
-    .select("created_by, informe_instalacion_id, estado")
+    .select("created_by, informe_instalacion_id, estado, cantidad")
     .eq("id", equipoId)
     .single();
   if (!equipoRaw) return { success: false, error: "No se encontró el material." };
@@ -216,7 +216,8 @@ export async function devolverMaterialPendienteADepositoAction(equipoId: string)
         marca_modelo: equipo.marcaModelo,
         numero_serie: equipo.numeroSerie,
         etiqueta_ypf: equipo.etiquetaYpf,
-        cantidad: 1,
+        // la cantidad real del alta: antes se registraba siempre 1, aunque fueran 10 unidades
+        cantidad: equipoRaw.cantidad || 1,
         condicion: "nuevo",
         motivo: "sobrante_obra",
         comentario: "Alta propia revertida — nunca se instaló.",

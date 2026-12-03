@@ -96,7 +96,10 @@ export function MaterialesPendientes() {
           <div className="hist-item" key={p.id}>
             <div className="info">
               <div className="hist-main">
-                <div className="hist-title">{p.descripcion}</div>
+                <div className="hist-title">
+                  {p.descripcion}
+                  {p.cantidad > 1 ? ` × ${p.cantidad}` : ""}
+                </div>
                 <div className="hist-meta">
                   {CATEGORIA_EQUIPO_LABEL[p.categoriaEquipo]}
                   {p.marcaModelo ? ` · ${p.marcaModelo}` : ""}
