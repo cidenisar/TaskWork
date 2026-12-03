@@ -7,7 +7,13 @@ export interface LineaRemito {
   cantidad: number;
   cantidadLeida: boolean;
   categoriaEquipo: EquipoCategoria;
+  /** Lo que el remito trae además de la cantidad; "" si esa línea no lo dice. */
+  marcaModelo: string;
+  numeroSerie: string;
+  etiquetaYpf: string;
 }
+
+const textoCorto = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 
 const CATEGORIAS_VALIDAS = new Set<string>(CATEGORIA_EQUIPO_OPCIONES);
 
@@ -42,6 +48,9 @@ export function parsearLineasRemito(items: unknown): LineaRemito[] {
       cantidad,
       cantidadLeida: leida,
       categoriaEquipo: (typeof o.categoriaEquipo === "string" && CATEGORIAS_VALIDAS.has(o.categoriaEquipo) ? o.categoriaEquipo : "otro") as EquipoCategoria,
+      marcaModelo: textoCorto(o.marcaModelo, 120),
+      numeroSerie: textoCorto(o.numeroSerie, 60),
+      etiquetaYpf: textoCorto(o.etiquetaYpf, 40),
     });
   }
   return lineas;

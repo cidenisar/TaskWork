@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
       model: "claude-opus-5-5",
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      max_tokens: 4096,
+      max_tokens: 8192,
       output_config: { effort: "medium" },
       system:
         "Sos un asistente que ayuda a un técnico a cargar el remito en papel que le entregó el depósito junto con los materiales " +
@@ -109,12 +109,20 @@ export async function POST(req: NextRequest) {
         "(no como texto). Leé la columna con cuidado, fila por fila: cada línea tiene su propia cantidad y NO es siempre 1. Si esa línea " +
         'realmente no trae ningún número legible, devolvé null — NO inventes un 1.\n' +
         `- "categoriaEquipo": EXACTAMENTE una de estas cadenas, la que mejor describa qué es esa línea: ${CATEGORIAS_TEXTO}. Usá "otro" ` +
-        "si es un material suelto (cable, conector, tornillería, etc.) o no sabés.\n\n" +
+        "si es un material suelto (cable, conector, tornillería, etc.) o no sabés.\n" +
+        '- "marcaModelo": la marca y/o el modelo si el remito los trae en esa línea (columna aparte o dentro de la descripción), si no "".\n' +
+        '- "numeroSerie": el N° de serie de esa línea (columnas "N° de serie", "S/N", "Serie", "Serial"), tal cual, sin espacios de más. ' +
+        'Si no hay, "". NO lo inventes ni lo completes de memoria.\n' +
+        '- "etiquetaYpf": la etiqueta / N° de inventario / código de patrimonio de esa línea (columnas "Etiqueta", "Inventario", "Activo fijo", ' +
+        '"Cód. YPF"), tal cual. Si no hay, "". NO lo inventes.\n' +
+        "Si una línea trae VARIOS números de serie o etiquetas (uno por unidad, por ejemplo cantidad 3 con tres series), devolvé UNA línea por " +
+        'cada unidad, con "cantidad": 1 y su propio número de serie/etiqueta, en lugar de una sola línea con la cantidad total. Un material a ' +
+        "granel sin serie (cable, tornillos) sigue siendo una sola línea con su cantidad.\n\n" +
         "No inventes líneas que no estén en el remito, y no completes de memoria algo que la foto no deja ver con claridad. Si la " +
         "foto no muestra ningún remito o lista legible, devolvé un array vacío en \"items\"." +
         `${instruccionHallazgos}\n\n` +
         'Respondé ÚNICAMENTE con un JSON válido: {"remitoNumero": string | null, "items": [{"descripcion": string, "cantidad": ' +
-        `number | null, "categoriaEquipo": string}], "hallazgos": [...]} donde ${INSTRUCCION_RESPUESTA_HALLAZGOS}, sin texto antes ni después, sin bloque de código ` +
+        `number | null, "categoriaEquipo": string, "marcaModelo": string, "numeroSerie": string, "etiquetaYpf": string}], "hallazgos": [...]} donde ${INSTRUCCION_RESPUESTA_HALLAZGOS}, sin texto antes ni después, sin bloque de código ` +
         "markdown.",
       messages: [
         {

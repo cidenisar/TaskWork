@@ -41,3 +41,15 @@ test("parsearLineasRemito con algo que no es lista devuelve vacío", () => {
   assert.deepEqual(parsearLineasRemito(undefined), []);
   assert.deepEqual(parsearLineasRemito("hola"), []);
 });
+
+test("parsearLineasRemito lee marca/modelo, N° de serie y etiqueta cuando el remito los trae", () => {
+  const r = parsearLineasRemito([
+    { descripcion: "Switch 24p", cantidad: 1, marcaModelo: " Cisco  C9200 ", numeroSerie: "FOC1234ABCD", etiquetaYpf: "YPF-00456" },
+    { descripcion: "Cable UTP", cantidad: 10 },
+    { descripcion: "UPS", cantidad: 1, numeroSerie: 12345, etiquetaYpf: null },
+  ]);
+  assert.deepEqual([r[0].marcaModelo, r[0].numeroSerie, r[0].etiquetaYpf], ["Cisco C9200", "FOC1234ABCD", "YPF-00456"]);
+  assert.deepEqual([r[1].marcaModelo, r[1].numeroSerie, r[1].etiquetaYpf], ["", "", ""]);
+  // un valor que no es texto no se inventa
+  assert.deepEqual([r[2].numeroSerie, r[2].etiquetaYpf], ["", ""]);
+});

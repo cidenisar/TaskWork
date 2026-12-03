@@ -125,12 +125,19 @@ export function AltaMaterialForm({ recursoAlturaConfig }: { recursoAlturaConfig:
           categoriaEquipo: l.categoriaEquipo,
           descripcion: l.descripcion,
           cantidad: l.cantidad,
+          marcaModelo: l.marcaModelo ?? "",
+          numeroSerie: l.numeroSerie ?? "",
+          etiquetaYpf: l.etiquetaYpf ?? "",
           revisar: !l.cantidadLeida,
         })),
       ]);
       const sinCantidad = lineas.filter((l) => !l.cantidadLeida).length;
+      const conSerie = lineas.filter((l) => l.numeroSerie).length;
+      const conEtiqueta = lineas.filter((l) => l.etiquetaYpf).length;
       setRemitoNote(
-        `Se leyeron ${lineas.length} línea${lineas.length === 1 ? "" : "s"}${data.remitoNumero ? ` del remito ${data.remitoNumero}` : " del remito"} con sus cantidades — revisalas antes de guardar.` +
+        `Se leyeron ${lineas.length} línea${lineas.length === 1 ? "" : "s"}${data.remitoNumero ? ` del remito ${data.remitoNumero}` : " del remito"} con sus cantidades` +
+          (conSerie > 0 || conEtiqueta > 0 ? ` (${conSerie} con N° de serie, ${conEtiqueta} con etiqueta)` : "") +
+          " — revisalas antes de guardar." +
           (sinCantidad > 0 ? ` ⚠ ${sinCantidad} sin cantidad legible: quedó en 1, corregila.` : ""),
       );
       // Ya leídas: pasan a ser el comprobante del lote y no se vuelven a leer (si no, se duplicarían las líneas).
