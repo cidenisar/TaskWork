@@ -185,7 +185,7 @@ export async function crearEvaluacionRiesgoViajeAction(formData: FormData): Prom
   if (!pdfUpErr) {
     await supabase.from("evaluaciones_riesgo_viaje").update({ pdf_url: pdfPath, pdf_generado_at: new Date().toISOString() }).eq("id", evaluacionId);
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase, "riesgo_viaje");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,

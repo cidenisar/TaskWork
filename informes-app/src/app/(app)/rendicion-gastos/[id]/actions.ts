@@ -226,7 +226,7 @@ export async function cerrarRendicionAction(rendicionId: string): Promise<Cerrar
   await db.from("rendiciones_gastos").update({ pdf_url: pdfPath, estado: "cerrada" }).eq("id", rendicionId);
   const { data: signed } = await db.storage.from("informes-pdf").createSignedUrl(pdfPath, 60 * 60);
 
-  const destinatarios = await obtenerDestinatariosAutoEnvio(db);
+  const destinatarios = await obtenerDestinatariosAutoEnvio(db, "rendicion_gastos");
   if (destinatarios.length > 0) {
     await enviarPdfPorEmail({
       to: destinatarios,

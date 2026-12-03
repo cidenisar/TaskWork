@@ -130,7 +130,7 @@ export async function crearMantenimientoAction(formData: FormData): Promise<Crea
   if (!pdfUpErr) {
     await supabase.from("tablero_mantenimientos").update({ pdf_url: pdfPath, pdf_generado_at: new Date().toISOString() }).eq("id", mantenimiento.id);
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase, "tableros_mantenimiento");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,

@@ -152,7 +152,7 @@ export async function crearEntregaDepositoLote(params: CrearEntregaDepositoLoteP
       })
       .in("id", idsInsertados);
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase, "entrega_deposito");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,

@@ -137,7 +137,7 @@ export async function ejecutarBaja(
   if (!pdfUpErr) {
     await service.from("bajas_equipamiento").update({ pdf_url: pdfPath, pdf_generado_at: new Date().toISOString() }).eq("id", bajaId);
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(service);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(service, "baja_equipamiento");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,

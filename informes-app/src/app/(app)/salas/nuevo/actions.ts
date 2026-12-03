@@ -198,7 +198,7 @@ export async function crearSalaAction(formData: FormData): Promise<CrearSalaResu
     const { data: signed } = await supabase.storage.from("informes-pdf").createSignedUrl(pdfPath, 60 * 60);
     pdfUrl = signed?.signedUrl ?? null;
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase, "salas");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,

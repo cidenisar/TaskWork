@@ -379,7 +379,7 @@ export async function entregarEquipoADepositoAction(payload: EntregarEquipoADepo
   if (!pdfUpErr) {
     await service.from("entregas_deposito").update({ pdf_url: pdfPath, pdf_generado_at: new Date().toISOString() }).eq("id", entregaId);
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(service);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(service, "entrega_deposito");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,
@@ -545,7 +545,7 @@ export async function registrarMantenimientoAction(formData: FormData): Promise<
       .update({ pdf_url: pdfPath, pdf_generado_at: new Date().toISOString() })
       .eq("id", mantenimiento.id);
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase, "mantenimiento_equipamiento");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,

@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   if (request.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
 
   const service = createServiceRoleClient();
-  const destinatarios = await obtenerDestinatariosAutoEnvio(service);
+  const destinatarios = await obtenerDestinatariosAutoEnvio(service, "resumen_tareas");
   if (destinatarios.length === 0) return NextResponse.json({ enviado: false, motivo: "sin destinatarios (envío automático apagado, lista vacía o falta GMAIL_*)" });
 
   const ahora = new Date();

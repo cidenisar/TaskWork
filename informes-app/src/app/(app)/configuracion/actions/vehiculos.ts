@@ -238,7 +238,7 @@ export async function addServiceAction(formData: FormData): Promise<ConfigAction
   if (!pdfUpErr) {
     await supabase.from("vehiculo_services").update({ pdf_url: pdfPath, pdf_generado_at: new Date().toISOString() }).eq("id", service.id);
 
-    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase);
+    const destinatarios = await obtenerDestinatariosAutoEnvio(supabase, "service_vehiculo");
     if (destinatarios.length > 0) {
       await enviarPdfPorEmail({
         to: destinatarios,

@@ -340,6 +340,8 @@ export type ConfigEmailEnvioRow = {
   id: string;
   email: string;
   activo: boolean;
+  /** Ids de tipos de PDF que recibe (src/lib/email/tipos.ts); null = todos. */
+  tipos: string[] | null;
 }
 
 export type ModoIa = "combinada" | "en_orden";
